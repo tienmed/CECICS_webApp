@@ -2,17 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { executeAction } from '../src/core/mutations';
 import { suggestEquipmentAndConsumablesForLesson } from '../src/core/equipment-dispatch';
 import type { DatabaseSnapshot, UserRecord } from '../src/core/types';
+import type { TableName } from '../src/core/schema';
 import { buildMockSeed } from '../src/lib/mock-seed';
 
 function createMockStore(initialDb: DatabaseSnapshot) {
-  let db: DatabaseSnapshot = JSON.parse(JSON.stringify(initialDb));
+  let db: Record<string, any[]> = JSON.parse(JSON.stringify(initialDb));
   return {
-    getAll: () => db,
-    append: (table: any, record: any) => {
+    getAll: () => db as unknown as DatabaseSnapshot,
+    append: (table: TableName, record: any) => {
       if (!db[table]) db[table] = [];
       db[table].push(record);
     },
-    update: (table: any, id: string, patch: any) => {
+    update: (table: TableName, id: string, patch: any) => {
       const list = db[table] || [];
       const idx = list.findIndex((item: any) => Object.values(item)[0] === id);
       if (idx >= 0) {
@@ -21,7 +22,7 @@ function createMockStore(initialDb: DatabaseSnapshot) {
       }
       return patch;
     },
-    removeByPredicate: (table: any, predicate: any) => {
+    removeByPredicate: (table: TableName, predicate: any) => {
       db[table] = (db[table] || []).filter((item: any) => !predicate(item));
     },
   };

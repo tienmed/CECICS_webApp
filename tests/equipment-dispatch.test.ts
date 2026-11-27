@@ -30,6 +30,10 @@ describe('Equipment Dispatch & Load Balancing Algorithm (Least-Used First)', () 
       so_gio_dung: 30,
       tu_ngay: '2024-01-01',
       ghi_chu: '',
+      ngay_bao_tri_cuoi: '',
+      ngay_bao_tri_tiep: '',
+      chu_ky_bao_tri_ngay: 180,
+      vi_tri_hien_tai: 'Lầu 8 Khu C',
     },
     {
       equipment_id: 'CPR-01-02',
@@ -45,6 +49,10 @@ describe('Equipment Dispatch & Load Balancing Algorithm (Least-Used First)', () 
       so_gio_dung: 6,
       tu_ngay: '2024-01-01',
       ghi_chu: '',
+      ngay_bao_tri_cuoi: '',
+      ngay_bao_tri_tiep: '',
+      chu_ky_bao_tri_ngay: 180,
+      vi_tri_hien_tai: 'Lầu 8 Khu C',
     },
     {
       equipment_id: 'CPR-01-03',
@@ -60,6 +68,10 @@ describe('Equipment Dispatch & Load Balancing Algorithm (Least-Used First)', () 
       so_gio_dung: 0,
       tu_ngay: '2024-01-01',
       ghi_chu: '',
+      ngay_bao_tri_cuoi: '',
+      ngay_bao_tri_tiep: '',
+      chu_ky_bao_tri_ngay: 180,
+      vi_tri_hien_tai: 'Lầu 8 Khu C',
     },
   ];
 
