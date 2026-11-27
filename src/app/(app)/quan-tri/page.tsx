@@ -118,12 +118,20 @@ export default function AdminPage() {
 
   const [settingValues, setSettingValues] = useState<Record<string, string>>({});
   const [targetValues, setTargetValues] = useState<Record<string, number>>({});
+  const [savingUser, setSavingUser] = useState(false);
   const year = Number(todayVnYmd().slice(0, 4));
 
   async function saveUser(e: React.FormEvent) {
     e.preventDefault();
-    const res = await execute('upsertUser', uForm, 'Đã lưu thông tin người dùng.');
-    if (res.ok) setUserModal(false);
+    setSavingUser(true);
+    try {
+      const res = await execute('upsertUser', uForm, 'Đã lưu thông tin người dùng thành công.');
+      if (res.ok) {
+        setUserModal(false);
+      }
+    } finally {
+      setSavingUser(false);
+    }
   }
 
   async function deleteUser(target: (typeof db.Users)[number]) {
@@ -717,11 +725,26 @@ export default function AdminPage() {
             </label>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setUserModal(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-sm">
+            <button
+              type="button"
+              disabled={savingUser}
+              onClick={() => setUserModal(false)}
+              className="px-4 py-2 rounded-lg border border-slate-300 text-sm hover:bg-slate-50 transition-colors disabled:opacity-50"
+            >
               Hủy
             </button>
-            <button type="submit" className="px-4 py-2 rounded-lg bg-teal-700 text-white text-sm font-semibold">
-              Lưu người dùng
+            <button
+              type="submit"
+              disabled={savingUser}
+              className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition-colors disabled:opacity-60 flex items-center gap-2"
+            >
+              {savingUser && (
+                <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                </svg>
+              )}
+              {savingUser ? 'Đang lưu người dùng...' : 'Lưu người dùng'}
             </button>
           </div>
         </form>

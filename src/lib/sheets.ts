@@ -7,8 +7,15 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+interface SheetNamesCache {
+  names: Set<string>;
+  expiresAt: number;
+}
+
 let snapshotCache: CacheEntry | null = null;
+let sheetNamesCache: SheetNamesCache | null = null;
 const CACHE_TTL_MS = 30_000;
+const METADATA_TTL_MS = 300_000; // 5 phút
 
 export function invalidateSheetsCache() {
   snapshotCache = null;
@@ -27,8 +34,31 @@ function getJwtClient(): JWT {
   });
 }
 
+async function getAvailableSheetNames(sheetId: string, token: string): Promise<Set<string>> {
+  if (sheetNamesCache && sheetNamesCache.expiresAt > Date.now()) {
+    return sheetNamesCache.names;
+  }
+  try {
+    const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}?fields=sheets.properties.title`;
+    const res = await fetch(metaUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const meta = (await res.json()) as { sheets?: { properties?: { title?: string } }[] };
+      const set = new Set((meta.sheets || []).map((s) => s.properties?.title).filter((t): t is string => Boolean(t)));
+      sheetNamesCache = { names: set, expiresAt: Date.now() + METADATA_TTL_MS };
+      return set;
+    }
+  } catch (err) {
+    console.warn('[getAvailableSheetNames] Không lấy được metadata danh sách sheet:', err);
+  }
+  return new Set();
+}
+
 /**
- * Đọc toàn bộ 17 tab bằng 1 lần gọi Sheets API v4 `values:batchGet` + cache 30 giây.
+ * Đọc toàn bộ các bảng bằng 1 lần gọi Sheets API v4 `values:batchGet` + cache 30 giây.
+ * Tự động lọc các tab thực tế tồn tại trên Google Sheets để ngăn chặn lỗi HTTP 400.
  */
 export async function readAllFromSheets(bypassCache = false): Promise<DatabaseSnapshot> {
   if (!bypassCache && snapshotCache && snapshotCache.expiresAt > Date.now()) {
@@ -42,7 +72,10 @@ export async function readAllFromSheets(bypassCache = false): Promise<DatabaseSn
   const { token } = await auth.getAccessToken();
   if (!token) throw new Error('Không lấy được access token từ Service Account');
 
-  const ranges = TABLE_NAMES.map((name) => {
+  const availableSheets = await getAvailableSheetNames(sheetId, token);
+  const activeTables = TABLE_NAMES.filter((name) => availableSheets.size === 0 || availableSheets.has(name));
+
+  const ranges = activeTables.map((name) => {
     const colCount = columnsOf(name).length;
     const endCol = String.fromCharCode(64 + Math.min(26, colCount));
     return `ranges=${encodeURIComponent(`${name}!A2:${endCol}`)}`;
@@ -63,7 +96,13 @@ export async function readAllFromSheets(bypassCache = false): Promise<DatabaseSn
   const valueRanges = json.valueRanges || [];
   const snap = {} as Record<TableName, unknown[]>;
 
-  TABLE_NAMES.forEach((name, idx) => {
+  // Khởi tạo trước mảng rỗng cho toàn bộ TABLE_NAMES
+  TABLE_NAMES.forEach((name) => {
+    snap[name] = [];
+  });
+
+  // Gán dữ liệu cho các bảng có trong truy vấn
+  activeTables.forEach((name, idx) => {
     const rows = valueRanges[idx]?.values || [];
     snap[name] = rows.filter((r) => r && r.length > 0 && r[0] !== '' && r[0] !== undefined).map((r) => fromRow(name, r));
   });
