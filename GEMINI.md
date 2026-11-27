@@ -152,6 +152,9 @@ Hệ thống Vận hành Số hóa Trung tâm Kỹ năng & Sáng tạo Mô phỏ
 - **Đồng Bộ Quyền & Vai Trò Tài Khoản Quản Trị ([P0-CECICS-USER-ROLE-SYNC-INVARIANT])**:
   - Tài khoản Admin chính thức của BS.CKII. Trịnh Trung Tiến (`bstien@pnt.edu.vn`) và Admin hệ thống (`admin@pnt.edu.vn`) bắt buộc phải luôn có vai trò `ADMIN,LANH_DAO,DIEU_PHOI,GIANG_VIEN` đồng nhất trên cả Google Sheets tab `Users` và `src/lib/mock-seed.ts`.
   - Khi xuất hiện lỗi `"Bạn không có quyền đổi cấu hình hệ thống."` tại `/quan-tri`, ưu tiên kiểm tra cột `vai_tro` của tài khoản đang đăng nhập trong Google Sheets trước khi sửa mã nguồn logic.
+- **Quy Chuẩn Xóa Dữ Liệu Mock Trên Google Sheets ([P0-CECICS-SHEETS-MOCK-PURGE-INVARIANT])**:
+  - `src/lib/mock-seed.ts` **chứa lẫn dữ liệu thật** (danh mục, Users, lịch giảng HA/XN/PHCN/THSDD/CK1 có SĐT GV thật). Trùng ID với mock-seed **KHÔNG** đủ để kết luận là mock — chỉ coi là mock chắc chắn khi ID dạng `*-SEED-*` / `*-2026-0001..` của bảng nghiệp vụ và được người dùng xác nhận.
+  - Bắt buộc quy trình: rà soát chỉ đọc (`scripts/audit_sheets_mock.ts`) → dry-run (`scripts/purge_sheets_mock.ts`) kiểm tra tham chiếu chéo (escalation/notification tự sinh trỏ tới bản ghi bị xóa) → sao lưu `reports/sheets_mock_backup_*.json` → mới `--apply`. Thư mục `reports/` không commit.
 
 
 

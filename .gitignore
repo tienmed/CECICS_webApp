@@ -13,3 +13,6 @@ graphify-out/.graphify_build.json
 *.sig
 *.log
 .DS_Store
+
+# Audit/backup ch?a d? li?u th?t
+reports/

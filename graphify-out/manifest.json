@@ -12,10 +12,10 @@
     "semantic_hash": "ec2cb541323126958cf8fe3f74f42561"
   },
   "apps-script/src/calendar.js": {
-    "mtime": 1795604299.6174102,
-    "seen": 1795659547.69309,
-    "ast_hash": "f3b46a7874937e12b4cb4e4cea3266d3",
-    "semantic_hash": "f3b46a7874937e12b4cb4e4cea3266d3"
+    "mtime": 1795754343.678499,
+    "seen": 1795774867.1385007,
+    "ast_hash": "83458fe24f8ed774d2b360ca9cf4b89f",
+    "semantic_hash": "83458fe24f8ed774d2b360ca9cf4b89f"
   },
   "apps-script/src/mail.js": {
     "mtime": 1795657072.192316,
@@ -24,10 +24,10 @@
     "semantic_hash": "86338b3010d8fda866197fd074211286"
   },
   "apps-script/src/main.js": {
-    "mtime": 1795604307.8253956,
-    "seen": 1795659547.6943343,
-    "ast_hash": "680bd49d83076de61a5f796affddd69a",
-    "semantic_hash": "680bd49d83076de61a5f796affddd69a"
+    "mtime": 1795754343.6861832,
+    "seen": 1795774867.1385007,
+    "ast_hash": "fe485f81d71021af0aa31b4980e00081",
+    "semantic_hash": "fe485f81d71021af0aa31b4980e00081"
   },
   "apps-script/src/setup.js": {
     "mtime": 1795596373.1790855,
@@ -210,10 +210,10 @@
     "semantic_hash": "b029e647172c501173c00f0414998077"
   },
   "src/app/api/calendar-sync/route.ts": {
-    "mtime": 1795661907.3144352,
-    "seen": 1795662440.4786916,
-    "ast_hash": "f4af30062d621f0a069a09228e295d9c",
-    "semantic_hash": "f4af30062d621f0a069a09228e295d9c"
+    "mtime": 1795754343.7008986,
+    "seen": 1795774867.1538453,
+    "ast_hash": "5f047eb80f0f4210a72935f5f1a01453",
+    "semantic_hash": "5f047eb80f0f4210a72935f5f1a01453"
   },
   "src/app/api/data/route.ts": {
     "mtime": 1795596706.9095495,
@@ -372,10 +372,10 @@
     "semantic_hash": "c0ddeda37823c26f430f1a43915c9b58"
   },
   "src/lib/local-store.ts": {
-    "mtime": 1795401083.834108,
-    "seen": 1795401328.7090425,
-    "ast_hash": "3b36b8106db65631df2da435dbf2bab0",
-    "semantic_hash": "3b36b8106db65631df2da435dbf2bab0"
+    "mtime": 1795754196.4646025,
+    "seen": 1795774867.1697698,
+    "ast_hash": "9a064dc67194981996ada56ee47b731d",
+    "semantic_hash": "9a064dc67194981996ada56ee47b731d"
   },
   "src/lib/mailer.ts": {
     "mtime": 1795613239.8166234,
@@ -384,16 +384,16 @@
     "semantic_hash": "3cdc6345d4c4f3f0cd3f8308284a6cdf"
   },
   "src/lib/mock-seed.ts": {
-    "mtime": 1795744733.577546,
-    "seen": 1795744899.5925307,
-    "ast_hash": "afa1decf4c085db52c2113c9491d6865",
-    "semantic_hash": "afa1decf4c085db52c2113c9491d6865"
+    "mtime": 1795754186.5996487,
+    "seen": 1795774867.1697698,
+    "ast_hash": "cc07930213f4c5e76198dd705d436c22",
+    "semantic_hash": "cc07930213f4c5e76198dd705d436c22"
   },
   "src/lib/repository.ts": {
-    "mtime": 1795661907.2919295,
-    "seen": 1795662440.4985127,
-    "ast_hash": "9c125c074876138d9395692b1e8b2705",
-    "semantic_hash": "9c125c074876138d9395692b1e8b2705"
+    "mtime": 1795754343.6923616,
+    "seen": 1795774867.1697698,
+    "ast_hash": "5b703c53771c949b07794f43e02ddcb6",
+    "semantic_hash": "5b703c53771c949b07794f43e02ddcb6"
   },
   "src/lib/sheets.ts": {
     "mtime": 1795751828.4965994,
@@ -547,10 +547,10 @@
     "ast_empty": true
   },
   "data/simulation_digest_history.json": {
-    "mtime": 1795751860.9335065,
-    "seen": 1795751936.6173136,
-    "ast_hash": "5c858437b721f35e5c45c664a1dc454e",
-    "semantic_hash": "5c858437b721f35e5c45c664a1dc454e",
+    "mtime": 1795774737.919621,
+    "seen": 1795774867.1385007,
+    "ast_hash": "e09011ac8cfa45a3d7a2f10bda4854f7",
+    "semantic_hash": "e09011ac8cfa45a3d7a2f10bda4854f7",
     "ast_empty": true
   },
   "scripts/generate_email_preview.ts": {
@@ -843,8 +843,8 @@
     "semantic_hash": "1158df810960134418b3bd3023e66896"
   },
   "data/research_projects.json": {
-    "mtime": 1795751861.2701578,
-    "seen": 1795751936.6173136,
+    "mtime": 1795774738.5244925,
+    "seen": 1795774867.1385007,
     "ast_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "semantic_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "ast_empty": true
@@ -958,5 +958,37 @@
     "seen": 1795744899.6019032,
     "ast_hash": "6732cc42681cd3c68deacf617fe4eb5a",
     "semantic_hash": "6732cc42681cd3c68deacf617fe4eb5a"
+  },
+  "reports/sheets_mock_audit.json": {
+    "mtime": 1795774726.9321802,
+    "seen": 1795774867.1385007,
+    "ast_hash": "ae0ef3e035c4039eb89f54d6c82f6207",
+    "semantic_hash": "ae0ef3e035c4039eb89f54d6c82f6207",
+    "ast_empty": true
+  },
+  "reports/sheets_mock_backup_2026-11-27T10-18-43-762Z.json": {
+    "mtime": 1795774723.7644408,
+    "seen": 1795774867.1385007,
+    "ast_hash": "c3ef291bd3d944df9fc3ab7499f75d06",
+    "semantic_hash": "c3ef291bd3d944df9fc3ab7499f75d06",
+    "ast_empty": true
+  },
+  "scripts/audit_sheets_mock.ts": {
+    "mtime": 1795754524.0498605,
+    "seen": 1795774867.1385007,
+    "ast_hash": "a1875e8da4ccf0336f1dacdeb80e1eb3",
+    "semantic_hash": "a1875e8da4ccf0336f1dacdeb80e1eb3"
+  },
+  "scripts/purge_sheets_mock.ts": {
+    "mtime": 1795774720.6379294,
+    "seen": 1795774867.1385007,
+    "ast_hash": "46aaa6b990a7aba430345432d910b142",
+    "semantic_hash": "46aaa6b990a7aba430345432d910b142"
+  },
+  "tests/calendar-gas.test.ts": {
+    "mtime": 1795754343.708064,
+    "seen": 1795774867.1854463,
+    "ast_hash": "aaaabef74f212065bfbdbf80ed3e964b",
+    "semantic_hash": "aaaabef74f212065bfbdbf80ed3e964b"
   }
 }
