@@ -2451,3 +2451,37 @@ export function buildMockSeed(now: Date = new Date()): DatabaseSnapshot {
     MeetingTasks: [],
   };
 }
+
+/**
+ * Tạo snapshot cơ sở dữ liệu hoàn toàn sạch (Clean Production Snapshot):
+ * - Giữ nguyên 100% dữ liệu danh mục cốt lõi thật (Cơ sở, Người dùng/Cán bộ, Phòng học, Bộ môn, Danh mục Thiết bị & Vật tư AMS, Settings, Targets)
+ * - Triệt tiêu 100% dữ liệu nghiệp vụ giả lập (SimClasses, Sessions, SwapRequests, CmeCourses, Incidents, Escalations, v.v.)
+ */
+export function buildCleanDb(): DatabaseSnapshot {
+  const seed = buildMockSeed();
+  return {
+    ...seed,
+    Sessions: [],
+    SwapRequests: [],
+    SimClasses: [],
+    SimClassEquipment: [],
+    EquipmentMaintenance: [],
+    Incidents: [],
+    IncidentImpacts: [],
+    Escalations: [],
+    Notifications: [],
+    AuditLog: [],
+    Outbox: [],
+    VerificationLocks: [],
+    CmeCourses: [],
+    CmeStudents: [],
+    CmeRegistrations: [],
+    CmeAttendance: [],
+    CmeAssessments: [],
+    CmeSurveys: [],
+    CmeSettlements: [],
+    MeetingMinutes: [],
+    MeetingTasks: [],
+  };
+}
+

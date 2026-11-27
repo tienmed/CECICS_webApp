@@ -4,7 +4,7 @@ import os from 'os';
 import { idFieldOf, type Rec, type TableName } from '@/core/schema';
 import type { DataStore } from '@/core/mutations';
 import type { DatabaseSnapshot } from '@/core/types';
-import { buildMockSeed } from './mock-seed';
+import { buildCleanDb, buildMockSeed } from './mock-seed';
 
 function getDbPath(): string {
   if (process.env.DATA_PATH) return process.env.DATA_PATH;
@@ -31,10 +31,10 @@ function ensureFile(): DatabaseSnapshot {
       return inMemoryDb;
     }
   } catch (readErr) {
-    console.warn('[local-store] Cảnh báo đọc tệp db.json, chuyển sang nạp mock seed:', readErr);
+    console.warn('[local-store] Cảnh báo đọc tệp db.json, chuyển sang nạp cơ sở dữ liệu sạch:', readErr);
   }
 
-  const seed = buildMockSeed();
+  const seed = buildCleanDb();
   inMemoryDb = seed;
   try {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -47,7 +47,7 @@ function ensureFile(): DatabaseSnapshot {
 }
 
 export function resetLocalDb(): DatabaseSnapshot {
-  const seed = buildMockSeed();
+  const seed = buildCleanDb();
   inMemoryDb = seed;
   try {
     const dbPath = getDbPath();
