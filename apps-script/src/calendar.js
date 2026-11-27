@@ -2,9 +2,47 @@
  * Đồng bộ sự kiện lên Google Calendar của tài khoản trung tâm cecics@pnt.edu.vn,
  * Tự động add người liên quan vào event và TUYỆT ĐỐI KHÔNG GỬI EMAIL MỜI (sendInvites: false).
  */
+var CECICS_ORGANIZER = 'cecics@pnt.edu.vn';
+var CECICS_SESSION_TAG = 'cecics_session_id';
+
+/** Organizer duy nhất: script BẮT BUỘC chạy dưới cecics@pnt.edu.vn. */
 function getCenterCalendar_() {
-  var calId = PropertiesService.getScriptProperties().getProperty('CALENDAR_ID');
-  return calId ? CalendarApp.getCalendarById(calId) : CalendarApp.getDefaultCalendar();
+  var me = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (me !== CECICS_ORGANIZER) {
+    throw new Error('Calendar sync phải chạy dưới tài khoản ' + CECICS_ORGANIZER + ' (hiện tại: ' + (me || 'không xác định') + ')');
+  }
+  return CalendarApp.getCalendarById(CECICS_ORGANIZER) || CalendarApp.getDefaultCalendar();
+}
+
+/** 1 người = 1 email: ưu tiên email công vụ @pnt.edu.vn, chỉ fallback email cá nhân khi không có. */
+function pickPrimaryEmail_(user) {
+  if (!user) return '';
+  var pnt = String(user.email || '').trim().toLowerCase();
+  if (pnt.indexOf('@') !== -1) return pnt;
+  return String(user.email_ca_nhan || '').trim().toLowerCase();
+}
+
+/** Tìm event duy nhất của buổi: theo calendar_event_id, sau đó theo tag cecics_session_id trong ngày. */
+function findEventsForSession_(cal, s) {
+  var found = [];
+  var seen = {};
+  if (s.calendar_event_id) {
+    try {
+      var byId = cal.getEventById(s.calendar_event_id);
+      if (byId) { found.push(byId); seen[byId.getId()] = true; }
+    } catch (e) {}
+  }
+  var dayEvents = cal.getEvents(parseVnDateTime_(s.ngay, '00:00'), parseVnDateTime_(s.ngay, '23:59'));
+  for (var i = 0; i < dayEvents.length; i++) {
+    var e = dayEvents[i];
+    if (seen[e.getId()]) continue;
+    var tag = e.getTag(CECICS_SESSION_TAG);
+    var desc = tag ? '' : String(e.getDescription() || '');
+    if (tag === s.session_id || (!tag && desc.indexOf('Mã buổi: ' + s.session_id + '\n') !== -1)) {
+      found.push(e); seen[e.getId()] = true;
+    }
+  }
+  return found;
 }
 
 function parseVnDateTime_(ymd, hhmm) {
@@ -41,35 +79,28 @@ function getSessionAttendeesEmails_(session, db, additionalEmail) {
                        roles.indexOf('ADMIN') !== -1 ||
                        roles.indexOf('LANH_DAO') !== -1 ||
                        roles.indexOf('DIEU_PHOI') !== -1;
-        if (isCecics) {
-          addEmail(user.email);
-          if (user.email_ca_nhan) addEmail(user.email_ca_nhan);
-        }
+        if (isCecics) addEmail(pickPrimaryEmail_(user));
       }
     }
-    // Đảm bảo có email admin & cecics
-    addEmail('cecics@pnt.edu.vn');
-    addEmail('bstien@pnt.edu.vn');
-    addEmail('thunnp@pnt.edu.vn');
-    return emails;
+    return emails.filter(function (e) { return e !== CECICS_ORGANIZER; });
   }
 
   // 2. Nếu là Giảng dạy hoặc Coi thi thông thường
   if (db && db.Users && session.giang_vien_id) {
     for (var i = 0; i < db.Users.length; i++) {
       if (db.Users[i].user_id === session.giang_vien_id) {
-        addEmail(db.Users[i].email);
-        if (db.Users[i].email_ca_nhan) addEmail(db.Users[i].email_ca_nhan);
+        addEmail(pickPrimaryEmail_(db.Users[i]));
         break;
       }
     }
   }
 
-  if (additionalEmail) {
+  // additionalEmail chỉ dùng khi chưa xác định được giảng viên (tránh 2 email cho 1 người)
+  if (additionalEmail && emails.length === 0) {
     addEmail(additionalEmail);
   }
 
-  return emails;
+  return emails.filter(function (e) { return e !== CECICS_ORGANIZER; });
 }
 
 function applyCalendarEffects_(store, calendarSyncList) {
@@ -77,6 +108,16 @@ function applyCalendarEffects_(store, calendarSyncList) {
   var cal = getCenterCalendar_();
   if (!cal) return;
 
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    applyCalendarEffectsLocked_(store, cal, calendarSyncList);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
   var db = store.getAll();
 
   for (var i = 0; i < calendarSyncList.length; i++) {
@@ -84,10 +125,8 @@ function applyCalendarEffects_(store, calendarSyncList) {
     var s = item.session;
     try {
       if (item.op === 'delete') {
-        if (s.calendar_event_id) {
-          var delEv = cal.getEventById(s.calendar_event_id);
-          if (delEv) delEv.deleteEvent();
-        }
+        var dels = findEventsForSession_(cal, s);
+        for (var d = 0; d < dels.length; d++) dels[d].deleteEvent();
         continue;
       }
 
@@ -116,7 +155,12 @@ function applyCalendarEffects_(store, calendarSyncList) {
       var attendeeEmails = getSessionAttendeesEmails_(s, db, item.lecturerEmail);
       var guestsString = attendeeEmails.join(',');
 
-      var ev = s.calendar_event_id ? cal.getEventById(s.calendar_event_id) : null;
+      var matches = findEventsForSession_(cal, s);
+      var ev = matches.length ? matches[0] : null;
+      // Xóa bản trùng (xóa từ organizer => biến mất khỏi lịch khách mời)
+      for (var m = 1; m < matches.length; m++) {
+        try { matches[m].deleteEvent(); } catch (e) {}
+      }
       if (ev) {
         ev.setTitle(title);
         ev.setTime(start, end);
@@ -147,6 +191,12 @@ function applyCalendarEffects_(store, calendarSyncList) {
           guests: guestsString,
           sendInvites: false, // TUYỆT ĐỐI KHÔNG GỬI EMAIL MỜI
         });
+      }
+      ev.setTag(CECICS_SESSION_TAG, s.session_id);
+      ev.setGuestsCanModify(false);
+      ev.setGuestsCanInviteOthers(false);
+      ev.setGuestsCanSeeGuests(true);
+      if (s.calendar_event_id !== ev.getId()) {
         store.update('Sessions', s.session_id, { calendar_event_id: ev.getId() });
       }
     } catch (err) {
@@ -187,7 +237,7 @@ function retrofitCalendarEventsFromDate_(fromDateStr) {
       syncList.push({
         op: 'upsert',
         session: s,
-        lecturerEmail: gv ? gv.email : undefined,
+        lecturerEmail: gv ? pickPrimaryEmail_(gv) : undefined,
         roomName: roomName
       });
     }
@@ -241,3 +291,68 @@ function syncCalendarRsvp_() {
     }
   }
 }
+
+/**
+ * Đồng bộ đúng các buổi được chỉ định (thay cho retrofit toàn cục sau mỗi thao tác).
+ */
+function syncCalendarSessionsByIds_(sessionIds) {
+  var ids = {};
+  (sessionIds || []).forEach(function (x) { ids[String(x)] = true; });
+  var store = createSheetsStore_(getTargetSpreadsheet_());
+  var db = store.getAll();
+  var roomMap = {};
+  db.Rooms.forEach(function (r) { roomMap[r.room_id] = r.ten; });
+  var userMap = {};
+  db.Users.forEach(function (u) { userMap[u.user_id] = u; });
+  var list = [];
+  db.Sessions.forEach(function (s) {
+    if (!ids[s.session_id]) return;
+    if (s.trang_thai === 'Đã hủy') { list.push({ op: 'delete', session: s }); return; }
+    var rids = String(s.room_id || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    var gv = userMap[s.giang_vien_id];
+    list.push({
+      op: 'upsert', session: s,
+      lecturerEmail: gv ? pickPrimaryEmail_(gv) : undefined,
+      roomName: rids.length ? rids.map(function (id) { return roomMap[id] || id; }).join(', ') : 'Chưa gán phòng'
+    });
+  });
+  applyCalendarEffects_(store, list);
+  return { ok: true, totalProcessed: list.length };
+}
+
+/**
+ * Dọn event trùng lặp trên lịch cecics@pnt.edu.vn: mỗi buổi giữ đúng 1 event.
+ * Chạy từ Editor: dedupeCalendarEventsDryRun() để xem trước, dedupeCalendarEventsApply() để xóa.
+ */
+function dedupeCalendarEvents_(fromDateStr, dryRun) {
+  var store = createSheetsStore_(getTargetSpreadsheet_());
+  var db = store.getAll();
+  var cal = getCenterCalendar_();
+  var from = fromDateStr || '2026-11-01';
+  var report = [];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    db.Sessions.forEach(function (s) {
+      if (!s.ngay || s.ngay < from) return;
+      var matches = findEventsForSession_(cal, s);
+      if (matches.length <= 1) return;
+      var removed = matches.slice(1).map(function (e) { return e.getId(); });
+      report.push({ session_id: s.session_id, ngay: s.ngay, keep: matches[0].getId(), remove: removed });
+      if (!dryRun) {
+        for (var k = 1; k < matches.length; k++) { try { matches[k].deleteEvent(); } catch (e) {} }
+        matches[0].setTag(CECICS_SESSION_TAG, s.session_id);
+        if (s.calendar_event_id !== matches[0].getId()) {
+          store.update('Sessions', s.session_id, { calendar_event_id: matches[0].getId() });
+        }
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  Logger.log(JSON.stringify({ dryRun: !!dryRun, sessionsWithDuplicates: report.length, report: report }, null, 2));
+  return { dryRun: !!dryRun, sessionsWithDuplicates: report.length, report: report };
+}
+
+function dedupeCalendarEventsDryRun() { return dedupeCalendarEvents_('2026-11-01', true); }
+function dedupeCalendarEventsApply() { return dedupeCalendarEvents_('2026-11-01', false); }

@@ -69,13 +69,9 @@ export async function POST(req: NextRequest) {
     let gasDetails: unknown = null;
     if (process.env.GAS_WEBAPP_URL && process.env.GAS_HMAC_SECRET) {
       try {
-        const earliestDate = targetSessions.reduce(
-          (min, s) => (s.ngay < min ? s.ngay : min),
-          targetSessions[0].ngay
-        );
         const gasRes = await invokeGasAction<{ ok: boolean; message?: string }>(
-          'retrofitCalendar' as any,
-          { fromDate: earliestDate, additionalEmail: cleanPersonalEmail },
+          'syncCalendarSessions' as any,
+          { sessionIds: targetSessions.map((s) => s.session_id) },
           'cecics@pnt.edu.vn'
         );
         gasSynced = true;

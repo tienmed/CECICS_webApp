@@ -60,6 +60,11 @@ function doPost(e) {
         return jsonOut_({ ok: true, data: result });
       }
 
+      if (req.action === 'syncCalendarSessions') {
+        var sids = req.payload && req.payload.sessionIds ? req.payload.sessionIds : [];
+        return jsonOut_({ ok: true, data: syncCalendarSessionsByIds_(sids) });
+      }
+
       var res = CECICS_CORE.executeAction(store, req.action, req.payload || {}, req.actor, new Date());
 
       if (res.effects && res.effects.calendarSync) {

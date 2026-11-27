@@ -48,13 +48,11 @@ export async function runAction<T = unknown>(
     // Tự động add attendees trực tiếp và không gửi email mời (sendInvites: false) theo quy định P0-CECICS-GOOGLE-CALENDAR-SYNC-INVARIANT
     if (result.effects?.calendarSync && result.effects.calendarSync.length > 0) {
       if (process.env.GAS_WEBAPP_URL && process.env.GAS_HMAC_SECRET) {
-        const earliestDate = result.effects.calendarSync.reduce(
-          (min, item) => (item.session.ngay < min ? item.session.ngay : min),
-          result.effects.calendarSync[0].session.ngay
-        );
+        // Chỉ đồng bộ đúng các buổi bị ảnh hưởng (idempotent theo tag cecics_session_id) — không retrofit toàn cục
+        const sessionIds = Array.from(new Set(result.effects.calendarSync.map((item) => item.session.session_id)));
         invokeGasAction(
-          'retrofitCalendar' as any,
-          { fromDate: earliestDate },
+          'syncCalendarSessions' as any,
+          { sessionIds },
           'cecics@pnt.edu.vn'
         ).catch((err) => console.error('[CalendarSync direct GAS error]:', err));
       }
