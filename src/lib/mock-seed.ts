@@ -2,6 +2,7 @@ import { addDaysYmd, todayVnYmd } from '@/core/time';
 import { ROLES, UNITS, type DatabaseSnapshot } from '@/core/types';
 import amsSeed from './ams-equipment-seed.json';
 import realCmeCourses from '../../data/cme_courses.json';
+import normalizedCmeData from '../../data/cme_raw_normalized.json';
 
 export function buildMockSeed(now: Date = new Date()): DatabaseSnapshot {
   const today = todayVnYmd(now);
@@ -2476,10 +2477,10 @@ export function buildCleanDb(): DatabaseSnapshot {
     Outbox: [],
     VerificationLocks: [],
     CmeCourses: (realCmeCourses as any[]) || [],
-    CmeStudents: [],
-    CmeRegistrations: [],
-    CmeAttendance: [],
-    CmeAssessments: [],
+    CmeStudents: ((normalizedCmeData as any)?.students as any[]) || [],
+    CmeRegistrations: ((normalizedCmeData as any)?.registrations as any[]) || [],
+    CmeAttendance: ((normalizedCmeData as any)?.attendance as any[]) || [],
+    CmeAssessments: ((normalizedCmeData as any)?.assessments as any[]) || [],
     CmeSurveys: [],
     CmeSettlements: [],
     MeetingMinutes: [],
