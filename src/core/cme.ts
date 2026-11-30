@@ -186,10 +186,13 @@ export function lookupStudentLearningTranscript(
     student = findStudentInSnapshot(db, { email: rawQuery });
   } else if (/^\d{9,12}$/.test(rawQuery)) {
     // Có thể là CCCD hoặc SĐT
-    if (rawDob) {
-      student = findStudentInSnapshot(db, { cccd: rawQuery, ngay_sinh: rawDob });
-    } else {
-      student = findStudentInSnapshot(db, { cccd: rawQuery }) || findStudentInSnapshot(db, { sdt: rawQuery });
+    student = findStudentInSnapshot(db, { cccd: rawQuery }) || findStudentInSnapshot(db, { sdt: rawQuery });
+    if (student && rawDob) {
+      const sDob = normalizeDateString(student.ngay_sinh);
+      const qDob = normalizeDateString(rawDob);
+      if (sDob && qDob && sDob !== qDob) {
+        student = null;
+      }
     }
   } else {
     // Tra cứu theo tên + ngày sinh

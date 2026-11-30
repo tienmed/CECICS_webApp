@@ -28,6 +28,14 @@ function ensureFile(): DatabaseSnapshot {
     if (fs.existsSync(dbPath)) {
       const raw = fs.readFileSync(dbPath, 'utf8');
       inMemoryDb = JSON.parse(raw) as DatabaseSnapshot;
+      if (!inMemoryDb.CmeStudents || inMemoryDb.CmeStudents.length === 0) {
+        const clean = buildCleanDb();
+        inMemoryDb.CmeStudents = clean.CmeStudents || [];
+        inMemoryDb.CmeRegistrations = clean.CmeRegistrations || [];
+        inMemoryDb.CmeAttendance = clean.CmeAttendance || [];
+        inMemoryDb.CmeAssessments = clean.CmeAssessments || [];
+        inMemoryDb.CmeCourses = clean.CmeCourses || [];
+      }
       return inMemoryDb;
     }
   } catch (readErr) {

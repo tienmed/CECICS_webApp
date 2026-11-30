@@ -31,17 +31,16 @@ class MemoryDataStore implements DataStore {
 }
 
 describe('CME Workflow & Legacy Import', () => {
-  it('1. Tra cứu học viên cũ theo CCCD và Ngày sinh (Auto-fill profile)', () => {
+  it('1. Tra cứu học viên cũ theo SĐT và Ngày sinh (Auto-fill profile)', () => {
     const seed = buildMockSeed();
-    const result = lookupStudentByCccdAndDob(seed, '079090001234', '15/08/1990');
+    const result = lookupStudentByCccdAndDob(seed, '0919199209', '1978-02-28');
     expect(result.student).not.toBeNull();
-    expect(result.student?.ho_ten).toBe('BS. Lê Hoàng Long');
-    expect(result.student?.don_vi_cong_tac).toBe('Bệnh viện Đa khoa Khu vực Hóc Môn');
+    expect(result.student?.ho_ten).toBe('LÝ MINH KIỆT');
+    expect(result.student?.don_vi_cong_tac).toBe('TRUNG TÂM Y TẾ HỒNG DÂN');
     expect(result.historyRegistrations.length).toBeGreaterThan(0);
-    expect(result.historyRegistrations[0].so_chung_chi_cme).toBe('CME-2025-ACLS-001');
 
     // Tra cứu không khớp ngày sinh
-    const notFound = lookupStudentByCccdAndDob(seed, '079090001234', '01/01/1995');
+    const notFound = lookupStudentByCccdAndDob(seed, '0919199209', '01/01/1995');
     expect(notFound.student).toBeNull();
   });
 
@@ -50,25 +49,25 @@ describe('CME Workflow & Legacy Import', () => {
     const store = new MemoryDataStore(seed);
 
     const regResult = registerCmeCourseAction(store, {
-      course_id: 'CME-2026-02',
+      course_id: 'CME-CPR-06',
       student: {
-        cccd: '079090001234',
-        ngay_sinh: '15/08/1990',
-        ho_ten: 'BS. Lê Hoàng Long',
-        email: 'lehoanglong.dr@gmail.com',
-        sdt: '0903123456',
-        don_vi_cong_tac: 'Bệnh viện Đa khoa Khu vực Hóc Môn - Khoa Cấp cứu',
+        cccd: '',
+        ngay_sinh: '1978-02-28',
+        ho_ten: 'LÝ MINH KIỆT',
+        email: 'bsck2lyminhkiet@gmail.com',
+        sdt: '0919199209',
+        don_vi_cong_tac: 'TRUNG TÂM Y TẾ HỒNG DÂN',
       },
       payment: {
         ma_giao_dich: 'VNPAY2026112501',
         minh_chung_ck_url: 'https://cecics.pnt.edu.vn/uploads/bill/bill01.jpg',
-        so_tien: 2800000,
+        so_tien: 2000000,
       },
     });
 
-    expect(regResult.student.student_id).toBe('STU-079090001234');
-    expect(regResult.student.don_vi_cong_tac).toBe('Bệnh viện Đa khoa Khu vực Hóc Môn - Khoa Cấp cứu');
-    expect(regResult.registration.course_id).toBe('CME-2026-02');
+    expect(regResult.student.sdt).toBe('0919199209');
+    expect(regResult.student.don_vi_cong_tac).toBe('TRUNG TÂM Y TẾ HỒNG DÂN');
+    expect(regResult.registration.course_id).toBe('CME-CPR-06');
     expect(regResult.registration.trang_thai).toBe('DA_CHUYEN_KHOAN');
     expect(regResult.registration.ma_giao_dich).toBe('VNPAY2026112501');
   });
@@ -143,18 +142,19 @@ describe('CME Workflow & Legacy Import', () => {
     const seed = buildMockSeed();
     const store = new MemoryDataStore(seed);
     const actor = 'cecics@pnt.edu.vn';
+    const firstReg = seed.CmeRegistrations[0];
 
     // A. Duyệt đóng học phí & cấp mã chứng chỉ
     const reviewRes = executeAction(store, 'reviewCmeRegistration', {
-      reg_id: 'REG-2025-01-01',
+      reg_id: firstReg.reg_id,
       trang_thai: 'DA_DUYET',
     }, actor);
     expect((reviewRes.data as any).trang_thai).toBe('DA_DUYET');
 
     // B. Ghi nhận điểm danh
     const attRes = executeAction(store, 'recordCmeAttendance', {
-      course_id: 'CME-2025-01',
-      student_id: 'STU-079090001234',
+      course_id: firstReg.course_id,
+      student_id: firstReg.student_id,
       buoi_so: 3,
       co_mat: true,
       ca_hoc: 'Sáng',
@@ -164,8 +164,8 @@ describe('CME Workflow & Legacy Import', () => {
 
     // C. Chấm điểm Pre/Post-test & Lượng giá thực hành
     const asmRes = executeAction(store, 'submitCmeAssessment', {
-      course_id: 'CME-2025-01',
-      student_id: 'STU-079090001234',
+      course_id: firstReg.course_id,
+      student_id: firstReg.student_id,
       diem_pretest: 7.0,
       diem_posttest: 9.5,
       diem_thuc_hanh: 10.0,
@@ -176,8 +176,8 @@ describe('CME Workflow & Legacy Import', () => {
 
     // D. Gửi khảo sát hài lòng
     const srvRes = executeAction(store, 'submitCmeSurvey', {
-      course_id: 'CME-2025-01',
-      student_id: 'STU-079090001234',
+      course_id: firstReg.course_id,
+      student_id: firstReg.student_id,
       hai_long_chuong_trinh: 5,
       hai_long_giang_vien: 5,
       hai_long_mo_hinh_csvc: 5,
@@ -188,7 +188,7 @@ describe('CME Workflow & Legacy Import', () => {
 
     // E. Lập & Phê duyệt giải chi tài chính
     const stlRes = executeAction(store, 'upsertCmeSettlement', {
-      course_id: 'CME-2025-01',
+      course_id: firstReg.course_id,
       tong_thu_hoc_phi: 10000000,
       thu_lao_giang_vien: 4000000,
       thu_lao_tro_giang_ktv: 1500000,

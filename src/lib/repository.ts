@@ -1,5 +1,6 @@
 import { executeAction, type ActionName } from '@/core/mutations';
 import type { DatabaseSnapshot, SwapRequestRecord, UserRecord } from '@/core/types';
+import { buildCleanDb } from './mock-seed';
 import { readLocalDb, withLocalLock } from './local-store';
 import { invalidateSheetsCache, readAllFromSheets } from './sheets';
 import { invokeGasAction } from './gas-client';
@@ -17,17 +18,16 @@ export async function getSnapshot(bypassCache = false): Promise<DatabaseSnapshot
   if (getDataMode() === 'sheets') {
     try {
       const snap = await readAllFromSheets(bypassCache);
-      // Nếu Google Sheets chưa có tab dữ liệu CME, hợp nhất dữ liệu từ Local Store
+      // Nếu Google Sheets chưa có tab dữ liệu CME, hợp nhất dữ liệu từ cleanDb chuẩn hóa
+      const clean = buildCleanDb();
       if (!snap.CmeCourses || snap.CmeCourses.length === 0) {
-        const local = readLocalDb();
-        snap.CmeCourses = local.CmeCourses || [];
+        snap.CmeCourses = clean.CmeCourses || [];
       }
       if (!snap.CmeStudents || snap.CmeStudents.length === 0) {
-        const local = readLocalDb();
-        snap.CmeStudents = local.CmeStudents || [];
-        snap.CmeRegistrations = local.CmeRegistrations || [];
-        snap.CmeAttendance = local.CmeAttendance || [];
-        snap.CmeAssessments = local.CmeAssessments || [];
+        snap.CmeStudents = clean.CmeStudents || [];
+        snap.CmeRegistrations = clean.CmeRegistrations || [];
+        snap.CmeAttendance = clean.CmeAttendance || [];
+        snap.CmeAssessments = clean.CmeAssessments || [];
       }
       return snap;
     } catch (err) {
