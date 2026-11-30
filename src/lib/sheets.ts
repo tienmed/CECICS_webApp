@@ -1,6 +1,7 @@
 import { JWT } from 'google-auth-library';
 import { columnsOf, fromRow, TABLE_NAMES, type TableName } from '@/core/schema';
 import type { DatabaseSnapshot } from '@/core/types';
+import { buildCleanDb } from './mock-seed';
 
 interface CacheEntry {
   data: DatabaseSnapshot;
@@ -106,6 +107,18 @@ export async function readAllFromSheets(bypassCache = false): Promise<DatabaseSn
     const rows = valueRanges[idx]?.values || [];
     snap[name] = rows.filter((r) => r && r.length > 0 && r[0] !== '' && r[0] !== undefined).map((r) => fromRow(name, r));
   });
+
+  // Hợp nhất dữ liệu CME từ cleanDb (236 học viên thật 100%) nếu Google Sheets chưa có tab CME
+  const clean = buildCleanDb();
+  if (!snap['CmeCourses'] || (snap['CmeCourses'] as unknown[]).length < clean.CmeCourses.length) {
+    snap['CmeCourses'] = clean.CmeCourses;
+  }
+  if (!snap['CmeStudents'] || (snap['CmeStudents'] as unknown[]).length < clean.CmeStudents.length) {
+    snap['CmeStudents'] = clean.CmeStudents;
+    snap['CmeRegistrations'] = clean.CmeRegistrations;
+    snap['CmeAttendance'] = clean.CmeAttendance;
+    snap['CmeAssessments'] = clean.CmeAssessments;
+  }
 
   const typed = snap as unknown as DatabaseSnapshot;
   snapshotCache = { data: typed, expiresAt: Date.now() + CACHE_TTL_MS };

@@ -25,6 +25,10 @@ export async function GET(req: NextRequest) {
       total_courses_completed: transcript.total_courses_completed,
       total_cme_hours_accumulated: transcript.total_cme_hours_accumulated,
       historyRegistrations: transcript.historyRegistrations,
+      _debug: {
+        total_students_in_db: db.CmeStudents?.length || 0,
+        total_courses_in_db: db.CmeCourses?.length || 0,
+      },
     });
   } catch (err: any) {
     console.error('Lỗi API lookup-student:', err);
