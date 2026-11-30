@@ -12,10 +12,10 @@
     "semantic_hash": "ec2cb541323126958cf8fe3f74f42561"
   },
   "apps-script/src/calendar.js": {
-    "mtime": 1796014439.8214574,
-    "seen": 1796014552.8695827,
-    "ast_hash": "41b0b36712081521a1f8ad477caade7c",
-    "semantic_hash": "41b0b36712081521a1f8ad477caade7c"
+    "mtime": 1796021738.2127123,
+    "seen": 1796021877.9683783,
+    "ast_hash": "ec7216935879e4cd24e4f64857ec8a5d",
+    "semantic_hash": "ec7216935879e4cd24e4f64857ec8a5d"
   },
   "apps-script/src/mail.js": {
     "mtime": 1795657072.192316,
@@ -354,10 +354,10 @@
     "semantic_hash": "3f3840d55cfd8343009a99cfc78885ca"
   },
   "src/lib/calendar-sync.ts": {
-    "mtime": 1796014472.302815,
-    "seen": 1796014552.9190698,
-    "ast_hash": "2348e891189710297d888db175d8b769",
-    "semantic_hash": "2348e891189710297d888db175d8b769"
+    "mtime": 1796021749.4575682,
+    "seen": 1796021877.9905462,
+    "ast_hash": "9e9052a8c3d3392b341a763332d15884",
+    "semantic_hash": "9e9052a8c3d3392b341a763332d15884"
   },
   "src/lib/excel-export.ts": {
     "mtime": 1795156074.961979,
@@ -996,9 +996,9 @@
     "semantic_hash": "b733d1783d07c97c214238113f9ebeb6"
   },
   "tests/calendar-swap-flow.test.ts": {
-    "mtime": 1796014841.8533413,
-    "seen": 1796014908.8090284,
-    "ast_hash": "62058709375af9bc00439abdd3354496",
-    "semantic_hash": "62058709375af9bc00439abdd3354496"
+    "mtime": 1796021767.1007133,
+    "seen": 1796021878.0021465,
+    "ast_hash": "3e95c15c813a0143e37f25a416a08b5f",
+    "semantic_hash": "3e95c15c813a0143e37f25a416a08b5f"
   }
 }
