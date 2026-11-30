@@ -547,10 +547,10 @@
     "ast_empty": true
   },
   "data/simulation_digest_history.json": {
-    "mtime": 1796026549.3390825,
-    "seen": 1796026586.9360456,
-    "ast_hash": "842fb0c40bc26a56ec7ce6da54e38a70",
-    "semantic_hash": "842fb0c40bc26a56ec7ce6da54e38a70",
+    "mtime": 1796028370.6977525,
+    "seen": 1796028466.4325342,
+    "ast_hash": "8be97c97a2f9d3e0811bc731a932a874",
+    "semantic_hash": "8be97c97a2f9d3e0811bc731a932a874",
     "ast_empty": true
   },
   "scripts/generate_email_preview.ts": {
@@ -602,10 +602,10 @@
     "semantic_hash": "1aa31cc4845a51d5342cad4db27d8b93"
   },
   "src/app/api/cme/lookup-student/route.ts": {
-    "mtime": 1795582656.5669832,
-    "seen": 1795659547.7065148,
-    "ast_hash": "258a0440888f9b492024c4eb7276d238",
-    "semantic_hash": "258a0440888f9b492024c4eb7276d238"
+    "mtime": 1796027543.7452497,
+    "seen": 1796028466.4494145,
+    "ast_hash": "ff50d7309d042a2a88dc737285c98672",
+    "semantic_hash": "ff50d7309d042a2a88dc737285c98672"
   },
   "src/app/api/cme/register/route.ts": {
     "mtime": 1795582656.616506,
@@ -632,10 +632,10 @@
     "semantic_hash": "a5dd135a9e07fc68a6ad93fe911f1a0a"
   },
   "src/core/cme.ts": {
-    "mtime": 1795582493.844421,
-    "seen": 1795659547.714653,
-    "ast_hash": "9455d4ba3e3340abe029b1bbd1f5061c",
-    "semantic_hash": "9455d4ba3e3340abe029b1bbd1f5061c"
+    "mtime": 1796028041.469157,
+    "seen": 1796028466.4612262,
+    "ast_hash": "d1a30adc4c753c2bd4359b7d0603b6b1",
+    "semantic_hash": "d1a30adc4c753c2bd4359b7d0603b6b1"
   },
   "src/core/equipment-dispatch.ts": {
     "mtime": 1795619947.6965399,
@@ -843,8 +843,8 @@
     "semantic_hash": "1158df810960134418b3bd3023e66896"
   },
   "data/research_projects.json": {
-    "mtime": 1796026550.0078497,
-    "seen": 1796026586.9360456,
+    "mtime": 1796028371.533644,
+    "seen": 1796028466.4315376,
     "ast_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "semantic_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "ast_empty": true
@@ -1013,5 +1013,42 @@
     "seen": 1796026586.9847481,
     "ast_hash": "74e52b0347a153df65012695e9533b3a",
     "semantic_hash": "74e52b0347a153df65012695e9533b3a"
+  },
+  "data/cme_raw_normalized.json": {
+    "mtime": 1796028287.0691755,
+    "seen": 1796028466.4315376,
+    "ast_hash": "402d34b7c3191c65a4e4811bec129bab",
+    "semantic_hash": "402d34b7c3191c65a4e4811bec129bab",
+    "ast_empty": true
+  },
+  "scripts/import_all_cme_raw.ts": {
+    "mtime": 1796028281.0391095,
+    "seen": 1796028466.4378498,
+    "ast_hash": "73399ae074fdea95f57ed6dde631b31d",
+    "semantic_hash": "73399ae074fdea95f57ed6dde631b31d"
+  },
+  "scripts/sync_cme_to_sheets.ts": {
+    "mtime": 1796027196.2817657,
+    "seen": 1796028466.4409413,
+    "ast_hash": "2c4d70a230d861b3fc85900c1e240873",
+    "semantic_hash": "2c4d70a230d861b3fc85900c1e240873"
+  },
+  "src/app/cme/tra-cuu/page.tsx": {
+    "mtime": 1796028028.1099954,
+    "seen": 1796028466.4565868,
+    "ast_hash": "cacc9106fb65706b983a202e4643444d",
+    "semantic_hash": "cacc9106fb65706b983a202e4643444d"
+  },
+  "tests/cme-student-history.test.ts": {
+    "mtime": 1796028115.1044078,
+    "seen": 1796028466.4804354,
+    "ast_hash": "bc510042180a27f286029ffc5ca56cdb",
+    "semantic_hash": "bc510042180a27f286029ffc5ca56cdb"
+  },
+  "tests/cme-tra-cuu.test.ts": {
+    "mtime": 1796028062.2085257,
+    "seen": 1796028466.4804354,
+    "ast_hash": "97b4a83ab49351cd217602a82f29fcf6",
+    "semantic_hash": "97b4a83ab49351cd217602a82f29fcf6"
   }
 }
