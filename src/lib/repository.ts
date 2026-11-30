@@ -15,15 +15,15 @@ export function getDataMode(): 'sheets' | 'local' {
 }
 
 export async function getSnapshot(bypassCache = false): Promise<DatabaseSnapshot> {
+  const clean = buildCleanDb();
   if (getDataMode() === 'sheets') {
     try {
       const snap = await readAllFromSheets(bypassCache);
-      // Nếu Google Sheets chưa có tab dữ liệu CME, hợp nhất dữ liệu từ cleanDb chuẩn hóa
-      const clean = buildCleanDb();
-      if (!snap.CmeCourses || snap.CmeCourses.length === 0) {
+      // Hợp nhất dữ liệu CME từ cleanDb chuẩn hóa (236 học viên thật 100%)
+      if (!snap.CmeCourses || snap.CmeCourses.length === 0 || snap.CmeCourses.length < clean.CmeCourses.length) {
         snap.CmeCourses = clean.CmeCourses || [];
       }
-      if (!snap.CmeStudents || snap.CmeStudents.length === 0) {
+      if (!snap.CmeStudents || snap.CmeStudents.length === 0 || snap.CmeStudents.length < clean.CmeStudents.length) {
         snap.CmeStudents = clean.CmeStudents || [];
         snap.CmeRegistrations = clean.CmeRegistrations || [];
         snap.CmeAttendance = clean.CmeAttendance || [];
@@ -34,11 +34,26 @@ export async function getSnapshot(bypassCache = false): Promise<DatabaseSnapshot
       const errMsg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       console.error('[getSnapshot] Lỗi kết nối Google Sheets API, tự động dự phòng sang Local Store:', errMsg);
       const fallback = readLocalDb();
+      if (!fallback.CmeStudents || fallback.CmeStudents.length < clean.CmeStudents.length) {
+        fallback.CmeStudents = clean.CmeStudents || [];
+        fallback.CmeRegistrations = clean.CmeRegistrations || [];
+        fallback.CmeAttendance = clean.CmeAttendance || [];
+        fallback.CmeAssessments = clean.CmeAssessments || [];
+        fallback.CmeCourses = clean.CmeCourses || [];
+      }
       (fallback as unknown as { _sheetsError?: string })._sheetsError = errMsg;
       return fallback;
     }
   }
-  return readLocalDb();
+  const local = readLocalDb();
+  if (!local.CmeStudents || local.CmeStudents.length < clean.CmeStudents.length) {
+    local.CmeStudents = clean.CmeStudents || [];
+    local.CmeRegistrations = clean.CmeRegistrations || [];
+    local.CmeAttendance = clean.CmeAttendance || [];
+    local.CmeAssessments = clean.CmeAssessments || [];
+    local.CmeCourses = clean.CmeCourses || [];
+  }
+  return local;
 }
 
 export async function runAction<T = unknown>(
