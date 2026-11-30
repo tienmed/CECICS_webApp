@@ -16,7 +16,20 @@ export function getDataMode(): 'sheets' | 'local' {
 export async function getSnapshot(bypassCache = false): Promise<DatabaseSnapshot> {
   if (getDataMode() === 'sheets') {
     try {
-      return await readAllFromSheets(bypassCache);
+      const snap = await readAllFromSheets(bypassCache);
+      // Nếu Google Sheets chưa có tab dữ liệu CME, hợp nhất dữ liệu từ Local Store
+      if (!snap.CmeCourses || snap.CmeCourses.length === 0) {
+        const local = readLocalDb();
+        snap.CmeCourses = local.CmeCourses || [];
+      }
+      if (!snap.CmeStudents || snap.CmeStudents.length === 0) {
+        const local = readLocalDb();
+        snap.CmeStudents = local.CmeStudents || [];
+        snap.CmeRegistrations = local.CmeRegistrations || [];
+        snap.CmeAttendance = local.CmeAttendance || [];
+        snap.CmeAssessments = local.CmeAssessments || [];
+      }
+      return snap;
     } catch (err) {
       const errMsg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       console.error('[getSnapshot] Lỗi kết nối Google Sheets API, tự động dự phòng sang Local Store:', errMsg);
