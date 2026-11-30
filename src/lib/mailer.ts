@@ -309,6 +309,11 @@ export async function sendNotificationEmail(params: {
 }
 
 /**
+ * Bí danh sendEmail cho sendNotificationEmail
+ */
+export const sendEmail = sendNotificationEmail;
+
+/**
  * Mẫu Email 1: Đề nghị hoán đổi ngày dạy giữa 2 giảng viên (Bài ai nấy dạy)
  */
 export function buildSwapRequestEmailHtml(params: {

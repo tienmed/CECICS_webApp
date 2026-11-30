@@ -40,8 +40,10 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
       loai: 'Giảng dạy',
       lop: 'Y2023A',
       he: 'Chính quy',
+      campus_id: 'TN',
+      room_id: 'P.101',
       trang_thai: 'Đã xếp phòng',
-    });
+    } as any);
 
     expect(icsTeaching).toContain('doi-lich?session_id=SES-001&action=swap');
     expect(icsTeaching).toContain('YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG');
@@ -57,8 +59,10 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
       loai: 'Coi thi',
       lop: 'Y2023A',
       he: 'Chính quy',
+      campus_id: 'TN',
+      room_id: 'P.101',
       trang_thai: 'Đã xếp phòng',
-    });
+    } as any);
 
     expect(icsExam).not.toContain('action=swap');
   });
