@@ -384,10 +384,10 @@
     "semantic_hash": "d41148a224ba7c514496c5adfcf419d1"
   },
   "src/lib/mock-seed.ts": {
-    "mtime": 1795774990.786921,
-    "seen": 1796007819.9112883,
-    "ast_hash": "bb229f592a7484106569de8c38d913d3",
-    "semantic_hash": "bb229f592a7484106569de8c38d913d3"
+    "mtime": 1796026499.7219572,
+    "seen": 1796026586.9770257,
+    "ast_hash": "21259a740ffa60d4e9b4143ee4c86699",
+    "semantic_hash": "21259a740ffa60d4e9b4143ee4c86699"
   },
   "src/lib/repository.ts": {
     "mtime": 1795754343.6923616,
@@ -547,10 +547,10 @@
     "ast_empty": true
   },
   "data/simulation_digest_history.json": {
-    "mtime": 1796014790.9736333,
-    "seen": 1796014908.7616825,
-    "ast_hash": "4578fe86fa375bd64e0e6c5b86c70203",
-    "semantic_hash": "4578fe86fa375bd64e0e6c5b86c70203",
+    "mtime": 1796026549.3390825,
+    "seen": 1796026586.9360456,
+    "ast_hash": "842fb0c40bc26a56ec7ce6da54e38a70",
+    "semantic_hash": "842fb0c40bc26a56ec7ce6da54e38a70",
     "ast_empty": true
   },
   "scripts/generate_email_preview.ts": {
@@ -843,8 +843,8 @@
     "semantic_hash": "1158df810960134418b3bd3023e66896"
   },
   "data/research_projects.json": {
-    "mtime": 1796014792.027975,
-    "seen": 1796014908.7616825,
+    "mtime": 1796026550.0078497,
+    "seen": 1796026586.9360456,
     "ast_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "semantic_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "ast_empty": true
@@ -1000,5 +1000,18 @@
     "seen": 1796021878.0021465,
     "ast_hash": "3e95c15c813a0143e37f25a416a08b5f",
     "semantic_hash": "3e95c15c813a0143e37f25a416a08b5f"
+  },
+  "data/cme_courses.json": {
+    "mtime": 1796026438.73283,
+    "seen": 1796026586.9340305,
+    "ast_hash": "c226337d7ff1e1b2c7ea249770252ecb",
+    "semantic_hash": "c226337d7ff1e1b2c7ea249770252ecb",
+    "ast_empty": true
+  },
+  "tests/cme-real-courses.test.ts": {
+    "mtime": 1796026533.811804,
+    "seen": 1796026586.9847481,
+    "ast_hash": "74e52b0347a153df65012695e9533b3a",
+    "semantic_hash": "74e52b0347a153df65012695e9533b3a"
   }
 }

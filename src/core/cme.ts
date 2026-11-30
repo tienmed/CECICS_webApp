@@ -2,42 +2,279 @@ import type { DatabaseSnapshot, CmeCourseRecord, CmeStudentRecord, CmeRegistrati
 import type { DataStore } from './mutations';
 import { DomainError } from './mutations';
 import { nowVnIso } from './time';
+import { isCecicsInternalStaff } from './cecics-staff';
 
 /**
- * Tra cứu hồ sơ học viên cũ dựa trên CCCD và Ngày sinh (định dạng dd/mm/yyyy hoặc yyyy-mm-dd).
- * Dùng để tự động điền lại hồ sơ (Auto-fill) khi học viên đăng ký khóa mới.
+ * Chuẩn hóa họ tên tiếng Việt (bỏ dấu, chuyển chữ thường, loại bỏ khoảng trắng thừa)
+ * để phục vụ so sánh đối soát chính xác giữa các danh sách học viên khác nhau.
+ */
+export function normalizeVietnameseName(name: string): string {
+  const norm = String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+
+  return norm
+    .replace(/^(bac si|bs\.|bs|ths\.bs\.|ths\.bs|ts\.bs\.|ts\.bs|ths|ts|pgs\.ts\.|pgs|gs\.ts\.|gs|cn\.|cn|ds\.|ds|duoc si|dieu duong)\s+/i, '')
+    .replace(/^(bs|ths|ts|pgs|gs)\./i, '')
+    .trim();
+}
+
+/**
+ * Chuẩn hóa số điện thoại di động Việt Nam về định dạng 10 chữ số (0xxxxxxxxx).
+ */
+export function normalizePhoneNumber(phone: string): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('84') && digits.length >= 11) {
+    return '0' + digits.slice(2);
+  }
+  if (digits.length === 9 && !digits.startsWith('0')) {
+    return '0' + digits;
+  }
+  return digits;
+}
+
+/**
+ * Chuẩn hóa chuỗi ngày tháng năm sinh sang dạng YYYY-MM-DD.
+ * Hỗ trợ các định dạng: DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD, D/M/YYYY.
+ */
+export function normalizeDateString(dateStr: string): string {
+  if (!dateStr) return '';
+  const clean = String(dateStr).trim().replace(/[\.\/]/g, '-');
+  const parts = clean.split('-');
+  if (parts.length === 3) {
+    // Trường hợp DD-MM-YYYY
+    if (parts[0].length <= 2 && parts[2].length === 4) {
+      const day = parts[0].padStart(2, '0');
+      const month = parts[1].padStart(2, '0');
+      const year = parts[2];
+      return `${year}-${month}-${day}`;
+    }
+    // Trường hợp YYYY-MM-DD
+    if (parts[0].length === 4) {
+      const year = parts[0];
+      const month = parts[1].padStart(2, '0');
+      const day = parts[2].padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+  }
+  return clean;
+}
+
+/**
+ * Tìm kiếm học viên trong cơ sở dữ liệu theo Quy tắc Thác Nước 4 Cấp (4-Tier Cascading Match):
+ * Cấp 1: Số CCCD/CMND (nếu có, tối thiểu 9 số)
+ * Cấp 2: Email (chuẩn hóa lowercase)
+ * Cấp 3: Số điện thoại (chuẩn hóa 10 số)
+ * Cấp 4: Họ tên không dấu + Ngày tháng năm sinh (chuẩn hóa YYYY-MM-DD)
+ */
+export function findStudentInSnapshot(
+  db: DatabaseSnapshot,
+  candidate: {
+    cccd?: string;
+    email?: string;
+    sdt?: string;
+    ho_ten?: string;
+    ngay_sinh?: string;
+  }
+): CmeStudentRecord | null {
+  const students = db.CmeStudents || [];
+  const cleanCccd = String(candidate.cccd || '').trim();
+  const cleanEmail = String(candidate.email || '').trim().toLowerCase();
+  const cleanPhone = normalizePhoneNumber(candidate.sdt || '');
+  const normName = candidate.ho_ten ? normalizeVietnameseName(candidate.ho_ten) : '';
+  const normDob = candidate.ngay_sinh ? normalizeDateString(candidate.ngay_sinh) : '';
+
+  // 1. Cấp 1: So khớp theo CCCD
+  if (cleanCccd && cleanCccd.length >= 9) {
+    const byCccd = students.find((s) => String(s.cccd || '').trim() === cleanCccd);
+    if (byCccd) {
+      if (normDob) {
+        const sDob = normalizeDateString(byCccd.ngay_sinh);
+        if (sDob === normDob) return byCccd;
+        return null;
+      }
+      return byCccd;
+    }
+  }
+
+  // 2. Cấp 2: So khớp theo Email (hợp lệ)
+  if (cleanEmail && cleanEmail.includes('@')) {
+    const byEmail = students.find((s) => String(s.email || '').trim().toLowerCase() === cleanEmail);
+    if (byEmail) return byEmail;
+  }
+
+  // 3. Cấp 3: So khớp theo Số điện thoại chuẩn hóa
+  if (cleanPhone && cleanPhone.length >= 10) {
+    const byPhone = students.find((s) => normalizePhoneNumber(s.sdt) === cleanPhone);
+    if (byPhone) return byPhone;
+  }
+
+  // 4. Cấp 4: So khớp theo Cặp (Họ tên + Ngày sinh)
+  if (normName && normDob) {
+    const byNameDob = students.find((s) => {
+      const sName = normalizeVietnameseName(s.ho_ten);
+      const sDob = normalizeDateString(s.ngay_sinh);
+      return sName === normName && sDob === normDob;
+    });
+    if (byNameDob) return byNameDob;
+  }
+
+  return null;
+}
+
+/**
+ * Cấu trúc Transcript lịch sử học tập & giờ CME tích lũy của học viên
+ */
+export interface StudentLearningTranscript {
+  found: boolean;
+  student: CmeStudentRecord | null;
+  la_nhan_su_cecics: boolean;
+  total_courses_enrolled: number;
+  total_courses_completed: number;
+  total_cme_hours_accumulated: number;
+  historyRegistrations: Array<
+    CmeRegistrationRecord & {
+      course_name?: string;
+      so_tiet_cme?: number;
+      ngay_khai_giang?: string;
+      ngay_be_giang?: string;
+      giang_vien_chu_nhiem?: string;
+      assessment?: CmeAssessmentRecord | null;
+      attendance_summary?: {
+        total_sessions: number;
+        attended_sessions: number;
+      };
+    }
+  >;
+}
+
+/**
+ * Tra cứu Sổ tay Lịch sử Học tập Học viên (Student Learning Transcript).
+ * Hỗ trợ tra cứu bằng: CCCD, Số điện thoại, Email, hoặc Họ tên + Ngày sinh.
+ */
+export function lookupStudentLearningTranscript(
+  db: DatabaseSnapshot,
+  params: {
+    query: string;
+    dob?: string;
+  }
+): StudentLearningTranscript {
+  const rawQuery = String(params.query || '').trim();
+  const rawDob = String(params.dob || '').trim();
+
+  if (!rawQuery) {
+    return {
+      found: false,
+      student: null,
+      la_nhan_su_cecics: false,
+      total_courses_enrolled: 0,
+      total_courses_completed: 0,
+      total_cme_hours_accumulated: 0,
+      historyRegistrations: [],
+    };
+  }
+
+  // Phân tích loại query (Email, SĐT, CCCD số, hoặc Tên)
+  let student: CmeStudentRecord | null = null;
+  if (rawQuery.includes('@')) {
+    student = findStudentInSnapshot(db, { email: rawQuery });
+  } else if (/^\d{9,12}$/.test(rawQuery)) {
+    // Có thể là CCCD hoặc SĐT
+    if (rawDob) {
+      student = findStudentInSnapshot(db, { cccd: rawQuery, ngay_sinh: rawDob });
+    } else {
+      student = findStudentInSnapshot(db, { cccd: rawQuery }) || findStudentInSnapshot(db, { sdt: rawQuery });
+    }
+  } else {
+    // Tra cứu theo tên + ngày sinh
+    student = findStudentInSnapshot(db, { ho_ten: rawQuery, ngay_sinh: rawDob });
+  }
+
+  // Dự phòng tìm kiếm mờ theo CCCD + Dob nếu chưa thấy
+  if (!student && rawDob) {
+    student = findStudentInSnapshot(db, { cccd: rawQuery, ngay_sinh: rawDob });
+  }
+
+  if (!student) {
+    return {
+      found: false,
+      student: null,
+      la_nhan_su_cecics: false,
+      total_courses_enrolled: 0,
+      total_courses_completed: 0,
+      total_cme_hours_accumulated: 0,
+      historyRegistrations: [],
+    };
+  }
+
+  const courseMap = new Map((db.CmeCourses || []).map((c) => [c.course_id, c]));
+  const assessmentMap = new Map((db.CmeAssessments || []).map((a) => [`${a.course_id}_${a.student_id}`, a]));
+  const attendances = db.CmeAttendance || [];
+
+  const rawRegs = (db.CmeRegistrations || []).filter((r) => r.student_id === student?.student_id);
+
+  let totalCompleted = 0;
+  let totalHours = 0;
+
+  const history = rawRegs.map((r) => {
+    const course = courseMap.get(r.course_id);
+    const asm = assessmentMap.get(`${r.course_id}_${student?.student_id}`) || null;
+    const courseAtt = attendances.filter((att) => att.course_id === r.course_id && att.student_id === student?.student_id);
+    const attendedCount = courseAtt.filter((att) => att.co_mat).length;
+
+    const isCompleted = r.trang_thai === 'HOAN_THANH' || !!r.so_chung_chi_cme || asm?.ket_qua === 'DAT';
+    if (isCompleted) {
+      totalCompleted++;
+      totalHours += course?.so_tiet_cme || 0;
+    }
+
+    return {
+      ...r,
+      course_name: course?.ten_khoa || r.course_id,
+      so_tiet_cme: course?.so_tiet_cme || 0,
+      ngay_khai_giang: course?.ngay_khai_giang || '',
+      ngay_be_giang: course?.ngay_be_giang || '',
+      giang_vien_chu_nhiem: course?.giang_vien_chu_nhiem || '',
+      assessment: asm,
+      attendance_summary: courseAtt.length > 0 ? {
+        total_sessions: courseAtt.length,
+        attended_sessions: attendedCount,
+      } : undefined,
+    };
+  });
+
+  const isStaff = isCecicsInternalStaff(student.email);
+
+  return {
+    found: true,
+    student,
+    la_nhan_su_cecics: isStaff,
+    total_courses_enrolled: rawRegs.length,
+    total_courses_completed: totalCompleted,
+    total_cme_hours_accumulated: totalHours,
+    historyRegistrations: history,
+  };
+}
+
+/**
+ * Tra cứu hồ sơ học viên cũ dựa trên CCCD và Ngày sinh (giữ nguyên tương thích ngược).
  */
 export function lookupStudentByCccdAndDob(
   db: DatabaseSnapshot,
   cccd: string,
   dob: string
 ): { student: CmeStudentRecord | null; historyRegistrations: (CmeRegistrationRecord & { course_name?: string })[] } {
-  const cleanCccd = String(cccd || '').trim();
-  const cleanDob = String(dob || '').trim().replace(/-/g, '/');
-
-  if (!cleanCccd || cleanCccd.length < 9) {
-    return { student: null, historyRegistrations: [] };
-  }
-
-  const student = db.CmeStudents.find((s) => {
-    const sCccd = String(s.cccd || '').trim();
-    const sDob = String(s.ngay_sinh || '').trim().replace(/-/g, '/');
-    return sCccd === cleanCccd && (sDob === cleanDob || sDob.replace(/^0+/, '') === cleanDob.replace(/^0+/, ''));
-  }) || null;
-
-  if (!student) {
-    return { student: null, historyRegistrations: [] };
-  }
-
-  const courseMap = new Map((db.CmeCourses || []).map((c) => [c.course_id, c.ten_khoa]));
-  const history = (db.CmeRegistrations || [])
-    .filter((r) => r.student_id === student.student_id)
-    .map((r) => ({
-      ...r,
-      course_name: courseMap.get(r.course_id) || r.course_id,
-    }));
-
-  return { student, historyRegistrations: history };
+  const transcript = lookupStudentLearningTranscript(db, { query: cccd, dob });
+  return {
+    student: transcript.student,
+    historyRegistrations: transcript.historyRegistrations,
+  };
 }
 
 /**
@@ -48,14 +285,14 @@ export function registerCmeCourseAction(
   payload: {
     course_id: string;
     student: {
-      cccd: string;
-      ngay_sinh: string;
+      cccd?: string;
+      ngay_sinh?: string;
       ho_ten: string;
       gioi_tinh?: string;
       don_vi_cong_tac?: string;
       chuc_danh?: string;
-      email: string;
-      sdt: string;
+      email?: string;
+      sdt?: string;
       dia_chi?: string;
       so_cchn?: string;
       anh_bang_cap_url?: string;
@@ -75,14 +312,22 @@ export function registerCmeCourseAction(
   }
 
   const nowIso = nowVnIso(now);
-  const cleanCccd = payload.student.cccd.trim();
-  const cleanDob = payload.student.ngay_sinh.trim();
+  const cleanCccd = String(payload.student.cccd || '').trim();
+  const cleanDob = String(payload.student.ngay_sinh || '').trim();
 
-  // 1. Kiểm tra hoặc cập nhật thông tin học viên
-  let student = db.CmeStudents.find((s) => s.cccd.trim() === cleanCccd);
+  // 1. Kiểm tra hoặc cập nhật thông tin học viên bằng Smart Cascading Match
+  let student = findStudentInSnapshot(db, {
+    cccd: cleanCccd,
+    email: payload.student.email,
+    sdt: payload.student.sdt,
+    ho_ten: payload.student.ho_ten,
+    ngay_sinh: cleanDob,
+  });
+
   if (student) {
     student = store.update('CmeStudents', student.student_id, {
       ho_ten: payload.student.ho_ten || student.ho_ten,
+      cccd: cleanCccd || student.cccd,
       ngay_sinh: cleanDob || student.ngay_sinh,
       gioi_tinh: payload.student.gioi_tinh || student.gioi_tinh,
       don_vi_cong_tac: payload.student.don_vi_cong_tac || student.don_vi_cong_tac,
@@ -95,7 +340,12 @@ export function registerCmeCourseAction(
       cap_nhat_luc: nowIso,
     });
   } else {
-    const studentId = `STU-${cleanCccd}`;
+    const studentId = cleanCccd && cleanCccd.length >= 9
+      ? `STU-${cleanCccd}`
+      : payload.student.sdt
+        ? `STU-${normalizePhoneNumber(payload.student.sdt)}`
+        : `STU-GEN-${Math.floor(100000 + Math.random() * 900000)}`;
+
     const newStudent: CmeStudentRecord = {
       student_id: studentId,
       cccd: cleanCccd,
@@ -104,8 +354,8 @@ export function registerCmeCourseAction(
       gioi_tinh: payload.student.gioi_tinh || '',
       don_vi_cong_tac: payload.student.don_vi_cong_tac || '',
       chuc_danh: payload.student.chuc_danh || '',
-      email: payload.student.email,
-      sdt: payload.student.sdt,
+      email: payload.student.email || '',
+      sdt: payload.student.sdt || '',
       dia_chi: payload.student.dia_chi || '',
       so_cchn: payload.student.so_cchn || '',
       anh_bang_cap_url: payload.student.anh_bang_cap_url || '',
@@ -214,21 +464,41 @@ export function importLegacyCmeData(
     }
   }
 
-  // 2. Import Students
+  // 2. Import Students với Smart Cascading Match & De-duplication
   if (data.students && Array.isArray(data.students)) {
     for (const s of data.students) {
-      if (!s.cccd || !s.ho_ten) continue;
-      const cleanCccd = s.cccd.trim();
-      const exist = db.CmeStudents.find((x) => x.cccd === cleanCccd);
+      if (!s.cccd && !s.ho_ten) continue;
+      const exist = findStudentInSnapshot(store.getAll(), {
+        cccd: s.cccd,
+        email: s.email,
+        sdt: s.sdt,
+        ho_ten: s.ho_ten,
+        ngay_sinh: s.ngay_sinh,
+      });
+
       if (exist) {
-        store.update('CmeStudents', exist.student_id, s);
+        store.update('CmeStudents', exist.student_id, {
+          ...s,
+          ho_ten: s.ho_ten || exist.ho_ten,
+          cccd: s.cccd || exist.cccd,
+          ngay_sinh: s.ngay_sinh || exist.ngay_sinh,
+          don_vi_cong_tac: s.don_vi_cong_tac || exist.don_vi_cong_tac,
+          chuc_danh: s.chuc_danh || exist.chuc_danh,
+          email: s.email || exist.email,
+          sdt: s.sdt || exist.sdt,
+          cap_nhat_luc: nowVnIso(),
+        });
       } else {
-        const studentId = s.student_id || `STU-${cleanCccd}`;
+        const studentId = s.student_id || (s.cccd && s.cccd.trim().length >= 9
+          ? `STU-${s.cccd.trim()}`
+          : s.sdt
+            ? `STU-${normalizePhoneNumber(s.sdt)}`
+            : `STU-GEN-${Math.floor(100000 + Math.random() * 900000)}`);
         const newS: CmeStudentRecord = {
           student_id: studentId,
-          cccd: cleanCccd,
+          cccd: s.cccd || '',
           ngay_sinh: s.ngay_sinh || '',
-          ho_ten: s.ho_ten,
+          ho_ten: s.ho_ten || '',
           gioi_tinh: s.gioi_tinh || '',
           don_vi_cong_tac: s.don_vi_cong_tac || '',
           chuc_danh: s.chuc_danh || '',

@@ -1,26 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSnapshot } from '@/lib/repository';
-import { lookupStudentByCccdAndDob } from '@/core/cme';
+import { lookupStudentLearningTranscript } from '@/core/cme';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const cccd = searchParams.get('cccd') || '';
+    const query = searchParams.get('query') || searchParams.get('cccd') || searchParams.get('email') || searchParams.get('phone') || searchParams.get('sdt') || '';
     const dob = searchParams.get('dob') || '';
 
-    if (!cccd || cccd.length < 9) {
-      return NextResponse.json({ error: 'Vui lòng cung cấp số CCCD hợp lệ.' }, { status: 400 });
+    if (!query || query.trim().length < 3) {
+      return NextResponse.json({ error: 'Vui lòng cung cấp thông tin tra cứu hợp lệ (CCCD, SĐT, Email hoặc Họ tên).' }, { status: 400 });
     }
 
     const db = await getSnapshot(false);
-    const result = lookupStudentByCccdAndDob(db, cccd, dob);
+    const transcript = lookupStudentLearningTranscript(db, { query: query.trim(), dob: dob.trim() });
 
     return NextResponse.json({
-      found: !!result.student,
-      student: result.student,
-      historyRegistrations: result.historyRegistrations,
+      found: transcript.found,
+      student: transcript.student,
+      la_nhan_su_cecics: transcript.la_nhan_su_cecics,
+      total_courses_enrolled: transcript.total_courses_enrolled,
+      total_courses_completed: transcript.total_courses_completed,
+      total_cme_hours_accumulated: transcript.total_cme_hours_accumulated,
+      historyRegistrations: transcript.historyRegistrations,
     });
   } catch (err: any) {
     console.error('Lỗi API lookup-student:', err);
