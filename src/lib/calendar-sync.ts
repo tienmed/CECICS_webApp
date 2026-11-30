@@ -70,7 +70,7 @@ export function generateSessionIcs(session: SessionRecord, options?: {
           `--------------------------------------------------`,
           `🔄 YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG (CÙNG MÔN / LỚP):`,
           `Quý Thầy/Cô có nhu cầu đổi ngày giảng bài này với đồng nghiệp, vui lòng bấm vào liên kết sau để mở form chọn ngày đổi đối ứng:`,
-          `👉 https://cecics-webapp.vercel.app/doi-lich?session_id=${session.session_id}&action=swap`,
+          `👉 https://cecicswebapp.vercel.app/doi-lich?session_id=${session.session_id}&action=swap`,
           `(Liên kết dự phòng: https://cecics.pnt.edu.vn/doi-lich?session_id=${session.session_id}&action=swap)`,
         ]
       : []),
@@ -209,7 +209,7 @@ export async function sendCalendarEventInvite(params: {
           <p style="margin: 0 0 10px 0; font-size: 13px; color: #15803d;">
             Quý Thầy/Cô có nhu cầu đổi ngày giảng bài này với đồng nghiệp, vui lòng bấm vào nút bên dưới để mở form chọn ngày đổi đối ứng:
           </p>
-          <a href="https://cecics-webapp.vercel.app/doi-lich?session_id=${params.session.session_id}&action=swap" style="display: inline-block; background-color: #16a34a; color: #ffffff; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 13px;">👉 Đổi ngày giảng trên CECICS Web (Vercel)</a>
+          <a href="https://cecicswebapp.vercel.app/doi-lich?session_id=${params.session.session_id}&action=swap" style="display: inline-block; background-color: #16a34a; color: #ffffff; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 13px;">👉 Đổi ngày giảng trên CECICS Web (Vercel)</a>
         </div>` : ''}
 
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
