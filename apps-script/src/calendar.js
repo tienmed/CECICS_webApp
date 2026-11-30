@@ -155,8 +155,7 @@ function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
           '--------------------------------------------------',
           '🔄 YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG (CÙNG MÔN / LỚP):',
           'Quý Thầy/Cô có nhu cầu đổi ngày giảng bài này với đồng nghiệp, vui lòng bấm vào liên kết sau để mở form chọn ngày đổi đối ứng:',
-          '👉 https://cecicswebapp.vercel.app/doi-lich?session_id=' + s.session_id + '&action=swap',
-          '(Liên kết dự phòng: https://cecics.pnt.edu.vn/doi-lich?session_id=' + s.session_id + '&action=swap)'
+          '👉 https://cecicswebapp.vercel.app/doi-lich?session_id=' + s.session_id + '&action=swap'
         );
       }
 
