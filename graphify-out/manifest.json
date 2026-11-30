@@ -156,10 +156,10 @@
     "semantic_hash": "2fda43c4623145334ff53c691f8ec4f9"
   },
   "src/app/(app)/lich-giang/page.tsx": {
-    "mtime": 1795662026.8327208,
-    "seen": 1795662440.4745662,
-    "ast_hash": "cbd53b934eca22132ade4dd40f240c32",
-    "semantic_hash": "cbd53b934eca22132ade4dd40f240c32"
+    "mtime": 1796014040.1235452,
+    "seen": 1796014183.9996831,
+    "ast_hash": "0aa3182aa3b028e2430a00644c9048cf",
+    "semantic_hash": "0aa3182aa3b028e2430a00644c9048cf"
   },
   "src/app/(app)/lop-mo-phong/page.tsx": {
     "mtime": 1795596388.0409522,
@@ -547,10 +547,10 @@
     "ast_empty": true
   },
   "data/simulation_digest_history.json": {
-    "mtime": 1795776604.0660558,
-    "seen": 1796007819.8634357,
-    "ast_hash": "4acae1e4759142e1feeb4a7e05e5dde3",
-    "semantic_hash": "4acae1e4759142e1feeb4a7e05e5dde3",
+    "mtime": 1796014161.807672,
+    "seen": 1796014183.9836717,
+    "ast_hash": "0d28d5f1a31afccdd9a12dd72c22528e",
+    "semantic_hash": "0d28d5f1a31afccdd9a12dd72c22528e",
     "ast_empty": true
   },
   "scripts/generate_email_preview.ts": {
@@ -614,10 +614,10 @@
     "semantic_hash": "5a4a9c880abe1b8f56e77ed10a76bbe6"
   },
   "src/app/api/export-weekly-schedule-pdf/route.ts": {
-    "mtime": 1795593649.3663232,
-    "seen": 1795659547.7065148,
-    "ast_hash": "b4b455588db15534cf0df6b945a9a860",
-    "semantic_hash": "b4b455588db15534cf0df6b945a9a860"
+    "mtime": 1796014024.0849662,
+    "seen": 1796014184.0148551,
+    "ast_hash": "577ce7cc1ced744e8b0a6e18a07e083c",
+    "semantic_hash": "577ce7cc1ced744e8b0a6e18a07e083c"
   },
   "src/app/api/send-weekly-schedule-email/route.ts": {
     "mtime": 1795593726.2641702,
@@ -843,8 +843,8 @@
     "semantic_hash": "1158df810960134418b3bd3023e66896"
   },
   "data/research_projects.json": {
-    "mtime": 1795776604.2976902,
-    "seen": 1796007819.8634357,
+    "mtime": 1796014162.782284,
+    "seen": 1796014183.9836717,
     "ast_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "semantic_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "ast_empty": true
@@ -982,5 +982,17 @@
     "seen": 1796007819.9182084,
     "ast_hash": "c76afb119ed5eb4e63ac0155f2a896b9",
     "semantic_hash": "c76afb119ed5eb4e63ac0155f2a896b9"
+  },
+  "src/lib/weekly-schedule-print.ts": {
+    "mtime": 1796014013.0330827,
+    "seen": 1796014184.041662,
+    "ast_hash": "72cc64d2e8e9ec789f50d0c586505169",
+    "semantic_hash": "72cc64d2e8e9ec789f50d0c586505169"
+  },
+  "tests/weekly-schedule-print.test.ts": {
+    "mtime": 1796014081.5119896,
+    "seen": 1796014184.0531783,
+    "ast_hash": "b733d1783d07c97c214238113f9ebeb6",
+    "semantic_hash": "b733d1783d07c97c214238113f9ebeb6"
   }
 }

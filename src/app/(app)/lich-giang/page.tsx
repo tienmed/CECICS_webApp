@@ -27,6 +27,7 @@ import { ROLES, SESSION_PROGRAMS, SESSION_TYPES, type SessionRecord, type UserRe
 import { useApp } from '@/components/AppProvider';
 import { Badge, Card, Modal, PageHeader } from '@/components/ui';
 import { AiAdvisorModal } from '@/components/AiAdvisorModal';
+import { extractWeeklyScheduleItems, formatDmy, getWeekList } from '@/lib/weekly-schedule-print';
 
 type FormState = {
   loai: string;
@@ -66,6 +67,16 @@ export default function SchedulePage() {
   const [syncing, setSyncing] = useState(false);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState('');
   const [syncErrorMsg, setSyncErrorMsg] = useState('');
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const weekList = useMemo(() => getWeekList(), []);
+  const [selectedWeek, setSelectedWeek] = useState<number>(
+    () => (getWeekList().find((w) => w.tag === 'Tuần này') || getWeekList()[0]).weekNumber
+  );
+  const selectedWeekInfo = weekList.find((w) => w.weekNumber === selectedWeek) || weekList[0];
+  const selectedWeekItems = useMemo(
+    () => extractWeeklyScheduleItems(db, selectedWeekInfo.mondayYmd, selectedWeekInfo.sundayYmd),
+    [db, selectedWeekInfo]
+  );
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailStatusMsg, setEmailStatusMsg] = useState('');
@@ -620,8 +631,27 @@ export default function SchedulePage() {
 
             {/* Nút In Ký Lưu và Gửi Email Lịch Tuần dành cho Thư ký / Hành chính */}
             <div className="flex items-center gap-1.5">
+              <select
+                value={selectedWeek}
+                onChange={(e) => setSelectedWeek(Number(e.target.value))}
+                className="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"
+                title="Chọn tuần để in / gửi email"
+              >
+                {weekList.map((w) => (
+                  <option key={w.weekNumber} value={w.weekNumber}>
+                    {w.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setPrintModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold cursor-pointer"
+              >
+                Xuất / In Lịch Tuần
+              </button>
               <a
-                href="/api/export-weekly-schedule-pdf?week=12&print=true"
+                href={`/api/export-weekly-schedule-pdf?week=${selectedWeek}&print=true`}
                 target="_blank"
                 rel="noreferrer"
                 className="px-3.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-sm font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
@@ -1357,7 +1387,7 @@ export default function SchedulePage() {
 
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5">
             <div className="font-semibold text-slate-800">Thông tin gói phát hành:</div>
-            <div className="text-slate-600">• Tuần: <strong>Tuần 12</strong> (23/11/2026 – 29/11/2026)</div>
+            <div className="text-slate-600">• Tuần: <strong>Tuần {selectedWeekInfo.weekNumber}</strong> ({formatDmy(selectedWeekInfo.mondayYmd)} – {formatDmy(selectedWeekInfo.sundayYmd)}) – {selectedWeekItems.length} ca</div>
             <div className="text-slate-600">• Đính kèm: <strong>Lich_Tuan_12_20261123_20261129.pdf</strong> (Khổ A4 ngang chuẩn lưu trữ)</div>
             <div className="text-slate-600">• Trách nhiệm thiết bị: Thống kê mô hình soi đáy mắt, phế quản ống mềm, siêu âm Doppler.</div>
           </div>
@@ -1395,9 +1425,10 @@ export default function SchedulePage() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                       to: recipientEmail,
-                      weekNumber: 12,
-                      startDate: '23/11/2026',
-                      endDate: '29/11/2026',
+                      weekNumber: selectedWeekInfo.weekNumber,
+                      startDate: formatDmy(selectedWeekInfo.mondayYmd),
+                      endDate: formatDmy(selectedWeekInfo.sundayYmd),
+                      items: selectedWeekItems,
                     }),
                   });
                   const data = await res.json();
@@ -1416,6 +1447,55 @@ export default function SchedulePage() {
             >
               {sendingEmail ? '⏳ Đang phát hành email...' : '🚀 Phát hành Email Lịch Tuần ngay'}
             </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={printModalOpen} onClose={() => setPrintModalOpen(false)} title="🖨️ In & Xuất Lịch Tuần CECICS">
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            {weekList
+              .filter((w) => w.tag)
+              .map((w) => (
+                <button
+                  key={w.weekNumber}
+                  type="button"
+                  onClick={() => setSelectedWeek(w.weekNumber)}
+                  className={`px-3 py-1.5 rounded-lg border text-sm font-semibold cursor-pointer ${
+                    selectedWeek === w.weekNumber ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-700 border-slate-300'
+                  }`}
+                >
+                  {w.tag} (Tuần {w.weekNumber}: {formatDmy(w.mondayYmd).slice(0, 5)} - {formatDmy(w.sundayYmd).slice(0, 5)})
+                </button>
+              ))}
+          </div>
+          <select
+            value={selectedWeek}
+            onChange={(e) => setSelectedWeek(Number(e.target.value))}
+            className={inputCls}
+          >
+            {weekList.map((w) => (
+              <option key={w.weekNumber} value={w.weekNumber}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm">
+            Tuần <strong>{selectedWeekInfo.weekNumber}</strong> ({formatDmy(selectedWeekInfo.mondayYmd)} – {formatDmy(selectedWeekInfo.sundayYmd)}):{' '}
+            <strong>{selectedWeekItems.length}</strong> ca / hoạt động.
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onClick={() => setPrintModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">
+              Đóng
+            </button>
+            <a
+              href={`/api/export-weekly-schedule-pdf?week=${selectedWeek}&print=true`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+            >
+              🖨️ In ngay
+            </a>
           </div>
         </div>
       </Modal>
