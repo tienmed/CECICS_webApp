@@ -26,4 +26,40 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
   it('họp: không trùng, không add organizer làm khách', () => {
     expect(ctx.getSessionAttendeesEmails_({ loai: 'Họp' }, db)).toEqual(['bstien@pnt.edu.vn']);
   });
+
+  it('generateSessionIcs: bao gồm liên kết hoán đổi lịch giảng khi loai === Giảng dạy', async () => {
+    const { generateSessionIcs } = await import('../src/lib/calendar-sync');
+    const icsTeaching = generateSessionIcs({
+      session_id: 'SES-001',
+      ngay: '2026-11-23',
+      gio_bd: '08:00',
+      gio_kt: '11:00',
+      hoc_phan: 'Tiền lâm sàng',
+      bai_giang: 'Kỹ năng hồi sức tim phổi',
+      giang_vien_id: 'U1',
+      loai: 'Giảng dạy',
+      lop: 'Y2023A',
+      he: 'Chính quy',
+      trang_thai: 'Đã xếp phòng',
+    });
+
+    expect(icsTeaching).toContain('doi-lich?session_id=SES-001&action=swap');
+    expect(icsTeaching).toContain('YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG');
+
+    const icsExam = generateSessionIcs({
+      session_id: 'SES-002',
+      ngay: '2026-11-23',
+      gio_bd: '08:00',
+      gio_kt: '11:00',
+      hoc_phan: 'Tiền lâm sàng',
+      bai_giang: 'Coi thi trạm 1',
+      giang_vien_id: 'U1',
+      loai: 'Coi thi',
+      lop: 'Y2023A',
+      he: 'Chính quy',
+      trang_thai: 'Đã xếp phòng',
+    });
+
+    expect(icsExam).not.toContain('action=swap');
+  });
 });
