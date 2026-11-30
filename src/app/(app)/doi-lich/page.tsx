@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { findLecturerConflicts } from '@/core/conflict';
 import { formatVnDate, todayVnYmd } from '@/core/time';
 import { useApp } from '@/components/AppProvider';
@@ -9,8 +10,9 @@ import { Badge, Card, Modal, PageHeader } from '@/components/ui';
 const inputCls = 'w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white';
 const labelCls = 'block text-xs font-semibold text-slate-700 mb-1';
 
-export default function SwapPage() {
+function SwapContent() {
   const { user, db, execute } = useApp();
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectTargetSwap, setRejectTargetSwap] = useState<(typeof db.SwapRequests)[0] | null>(null);
@@ -21,6 +23,8 @@ export default function SwapPage() {
     target_session_id: '',
     loi_nhan: '',
   });
+
+  const handledSessionRef = useRef<string | null>(null);
 
   const today = todayVnYmd();
   const userMap = useMemo(() => new Map(db.Users.map((u) => [u.user_id, u])), [db.Users]);
@@ -35,14 +39,43 @@ export default function SwapPage() {
     [db.Sessions, today, user.user_id]
   );
 
+  const selectableSessions = useMemo(() => {
+    if (form.session_id && !myUpcoming.some((s) => s.session_id === form.session_id)) {
+      const s = sessionMap.get(form.session_id);
+      if (s) {
+        return [s, ...myUpcoming];
+      }
+    }
+    return myUpcoming;
+  }, [myUpcoming, form.session_id, sessionMap]);
+
+  useEffect(() => {
+    const urlSessionId = searchParams.get('session_id');
+    if (!urlSessionId) return;
+
+    if (handledSessionRef.current === urlSessionId) return;
+
+    const targetSession = db.Sessions.find((s) => s.session_id === urlSessionId);
+    if (targetSession) {
+      handledSessionRef.current = urlSessionId;
+      setForm({
+        session_id: targetSession.session_id,
+        den_gv: '',
+        target_session_id: '',
+        loi_nhan: '',
+      });
+      setOpen(true);
+    }
+  }, [searchParams, db.Sessions]);
 
   const selectedSession = sessionMap.get(form.session_id);
 
   const allColleagueSessions = useMemo(() => {
+    const currentGvId = selectedSession?.giang_vien_id || user.user_id;
     return db.Sessions.filter(
-      (s) => s.trang_thai !== 'Đã hủy' && s.ngay > today && s.giang_vien_id !== user.user_id
+      (s) => s.trang_thai !== 'Đã hủy' && s.ngay > today && s.giang_vien_id !== currentGvId
     ).sort((a, b) => `${a.ngay}${a.gio_bd}`.localeCompare(`${b.ngay}${b.gio_bd}`));
-  }, [db.Sessions, today, user.user_id]);
+  }, [db.Sessions, today, user.user_id, selectedSession?.giang_vien_id]);
 
   // Chỉ hiện danh sách các buổi còn lại của lớp đó để hoán đổi 2 chiều
   const targetColleagueSessions = useMemo(() => {
@@ -71,7 +104,7 @@ export default function SwapPage() {
 
   function openCreate() {
     setForm({
-      session_id: myUpcoming[0]?.session_id || '',
+      session_id: selectableSessions[0]?.session_id || '',
       den_gv: '',
       target_session_id: '',
       loi_nhan: '',
@@ -112,7 +145,7 @@ export default function SwapPage() {
         title="Hoán đổi lịch giảng"
         subtitle="Quy tắc Y khoa: Đổi ngày giữa 2 giảng viên, không đổi nội dung bài giảng, phòng đi theo buổi giờ · Tự động đồng bộ Calendar & gửi email thông báo"
         actions={
-          myUpcoming.length > 0 ? (
+          selectableSessions.length > 0 ? (
             <button
               onClick={openCreate}
               className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold shadow-xs transition-colors"
@@ -357,7 +390,7 @@ export default function SwapPage() {
               onChange={(e) => setForm({ ...form, session_id: e.target.value, target_session_id: '', den_gv: '' })}
               className={inputCls}
             >
-              {myUpcoming.map((s) => (
+              {selectableSessions.map((s) => (
                 <option key={s.session_id} value={s.session_id}>
                   {formatVnDate(s.ngay)} ({s.gio_bd}–{s.gio_kt}){s.lop ? ` [${s.lop}]` : ''} · {s.hoc_phan} — {s.bai_giang}
                 </option>
@@ -597,5 +630,19 @@ export default function SwapPage() {
         )}
       </Modal>
     </div>
+  );
+}
+
+export default function SwapPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-8 text-center text-sm text-slate-500 font-medium">
+          Đang tải thông tin hoán đổi lịch giảng...
+        </div>
+      }
+    >
+      <SwapContent />
+    </Suspense>
   );
 }

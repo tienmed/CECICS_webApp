@@ -65,6 +65,15 @@ export function generateSessionIcs(session: SessionRecord, options?: {
     `• Phòng học: ${roomName}`,
     `• Thời gian: ${formatVnDate(session.ngay)} (${session.gio_bd} – ${session.gio_kt})`,
     session.ghi_chu ? `• Ghi chú: ${session.ghi_chu}` : '',
+    ...(session.loai === 'Giảng dạy'
+      ? [
+          `--------------------------------------------------`,
+          `🔄 YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG (CÙNG MÔN / LỚP):`,
+          `Quý Thầy/Cô có nhu cầu đổi ngày giảng bài này với đồng nghiệp, vui lòng bấm vào liên kết sau để mở form chọn ngày đổi đối ứng:`,
+          `👉 https://cecics.pnt.edu.vn/doi-lich?session_id=${session.session_id}&action=swap`,
+          `(Liên kết dự phòng: http://localhost:3000/doi-lich?session_id=${session.session_id}&action=swap)`,
+        ]
+      : []),
     `--------------------------------------------------`,
     `Email tự động từ Hệ thống Vận hành Số hóa CECICS (http://localhost:3000)`,
   ].filter(Boolean);
@@ -193,6 +202,15 @@ export async function sendCalendarEventInvite(params: {
             <td style="padding: 8px 0; font-style: italic;">${params.session.ghi_chu}</td>
           </tr>` : ''}
         </table>
+
+        ${params.session.loai === 'Giảng dạy' && !isCancel ? `
+        <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
+          <h4 style="margin: 0 0 6px 0; color: #166534; font-size: 14px;">🔄 Yêu cầu hoán đổi lịch giảng (Cùng môn / lớp):</h4>
+          <p style="margin: 0 0 10px 0; font-size: 13px; color: #15803d;">
+            Quý Thầy/Cô có nhu cầu đổi ngày giảng bài này với đồng nghiệp, vui lòng bấm vào nút bên dưới để mở form chọn ngày đổi đối ứng:
+          </p>
+          <a href="https://cecics.pnt.edu.vn/doi-lich?session_id=${params.session.session_id}&action=swap" style="display: inline-block; background-color: #16a34a; color: #ffffff; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 13px;">👉 Đổi ngày giảng trên CECICS Web</a>
+        </div>` : ''}
 
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
           <p style="margin: 0; font-size: 13px; color: #334155;">

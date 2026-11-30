@@ -137,7 +137,7 @@ function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
       var start = parseVnDateTime_(s.ngay, s.gio_bd);
       var end = parseVnDateTime_(s.ngay, s.gio_kt);
       var location = (item.roomName ? item.roomName + ' — ' : '') + (s.campus_id === 'HH' ? 'Cơ sở Hòa Hưng' : 'Trụ sở Tân Nhựt');
-      var desc = [
+      var descLines = [
         'TRUNG TÂM KỸ NĂNG & SÁNG TẠO MÔ PHỎNG LÂM SÀNG (CECICS)',
         'Trường Đại học Y khoa Phạm Ngọc Thạch',
         '--------------------------------------------------',
@@ -147,10 +147,25 @@ function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
         '• Nội dung: ' + (s.bai_giang || 'Theo kế hoạch bộ môn'),
         '• Đối tượng / Lớp: ' + (s.lop || 'Chưa phân lớp'),
         '• Địa điểm: ' + location,
-        '• Ghi chú: ' + (s.ghi_chu || 'Không có'),
+        '• Ghi chú: ' + (s.ghi_chu || 'Không có')
+      ];
+
+      if (s.loai === 'Giảng dạy') {
+        descLines.push(
+          '--------------------------------------------------',
+          '🔄 YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG (CÙNG MÔN / LỚP):',
+          'Quý Thầy/Cô có nhu cầu đổi ngày giảng bài này với đồng nghiệp, vui lòng bấm vào liên kết sau để mở form chọn ngày đổi đối ứng:',
+          '👉 https://cecics.pnt.edu.vn/doi-lich?session_id=' + s.session_id + '&action=swap',
+          '(Liên kết dự phòng: http://localhost:3000/doi-lich?session_id=' + s.session_id + '&action=swap)'
+        );
+      }
+
+      descLines.push(
         '--------------------------------------------------',
         'Sự kiện được đồng bộ tự động từ Hệ thống CECICS Web App.'
-      ].join('\n');
+      );
+
+      var desc = descLines.join('\n');
 
       var attendeeEmails = getSessionAttendeesEmails_(s, db, item.lecturerEmail);
       var guestsString = attendeeEmails.join(',');
