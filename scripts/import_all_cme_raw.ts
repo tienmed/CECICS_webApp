@@ -416,6 +416,8 @@ export const RAW_CME_COURSES_DATA: RawCourseData[] = [
   },
 ];
 
+import { buildCleanDb } from '../src/lib/mock-seed';
+
 // Hàm thực thi chuẩn hóa và nạp dữ liệu sạch 100%
 export function executeImportRealCmeData(): {
   students: CmeStudentRecord[];
@@ -429,32 +431,11 @@ export function executeImportRealCmeData(): {
   const attendance: CmeAttendanceRecord[] = [];
 
   const dbWrapper: DatabaseSnapshot = {
-    Users: [],
-    Campuses: [],
-    Rooms: [],
-    Sessions: [],
-    SwapRequests: [],
-    SimClasses: [],
-    SimClassEquipment: [],
-    Equipment: [],
-    EquipmentMaintenance: [],
-    ConsumableNorms: [],
-    Incidents: [],
-    IncidentImpacts: [],
-    Escalations: [],
-    Notifications: [],
-    AuditLog: [],
-    Outbox: [],
-    VerificationLocks: [],
-    CmeCourses: [],
+    ...buildCleanDb(),
     CmeStudents: students,
     CmeRegistrations: registrations,
     CmeAttendance: attendance,
     CmeAssessments: assessments,
-    CmeSurveys: [],
-    CmeSettlements: [],
-    MeetingMinutes: [],
-    MeetingTasks: [],
   };
 
   for (const course of RAW_CME_COURSES_DATA) {
