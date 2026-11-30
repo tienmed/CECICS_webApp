@@ -73,8 +73,8 @@ describe('1. GAS calendar description swap link (apps-script/src/calendar.js)', 
     expect(createdEvents.length).toBe(1);
     const desc = createdEvents[0].description;
     expect(desc).toContain('doi-lich?session_id=SESS-GD-001&action=swap');
+    expect(desc).toContain('https://cecics-webapp.vercel.app/doi-lich?session_id=SESS-GD-001&action=swap');
     expect(desc).toContain('https://cecics.pnt.edu.vn/doi-lich?session_id=SESS-GD-001&action=swap');
-    expect(desc).toContain('http://localhost:3000/doi-lich?session_id=SESS-GD-001&action=swap');
     expect(desc).toContain('🔄 YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG (CÙNG MÔN / LỚP)');
     expect(desc).toContain('Kỹ năng tiền lâm sàng 2');
   });
@@ -172,6 +172,7 @@ describe('2. generateSessionIcs swap link (src/lib/calendar-sync.ts)', () => {
     expect(icsContent).toContain('BEGIN:VCALENDAR');
     expect(icsContent).toContain('BEGIN:VEVENT');
     expect(icsContent).toContain('doi-lich?session_id=SESS-ICS-001&action=swap');
+    expect(icsContent).toContain('https://cecics-webapp.vercel.app/doi-lich?session_id=SESS-ICS-001&action=swap');
     expect(icsContent).toContain('https://cecics.pnt.edu.vn/doi-lich?session_id=SESS-ICS-001&action=swap');
     expect(icsContent).toContain('YÊU CẦU HOÁN ĐỔI LỊCH GIẢNG');
     expect(icsContent).toContain('[Lịch giảng] [Y2022C] Nghe tim và phân tích tiếng T1');
