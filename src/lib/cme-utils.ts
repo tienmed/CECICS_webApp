@@ -8,17 +8,21 @@
  */
 
 export interface CmeBankConfig {
-  bankId: string;       // 970403 (Sacombank)
+  bankId: string;       // 970436 (Vietcombank)
   bankName: string;
   accountNo: string;
   accountName: string;
+  qrAccountName?: string;
+  swiftCode: string;
 }
 
 export const OFFICIAL_CME_BANK: CmeBankConfig = {
-  bankId: '970403', // Sacombank
-  bankName: 'Sacombank - CN Quận 10 TP.HCM',
-  accountNo: '060012345678',
-  accountName: 'TRUONG DAI HOC Y KHOA PHAM NGOC THACH',
+  bankId: '970436', // Vietcombank (Ngân hàng TMCP Ngoại thương Việt Nam)
+  bankName: 'Ngân hàng TMCP Ngoại thương Việt Nam (Vietcombank) – Chi nhánh Hùng Vương',
+  accountNo: '1727728888',
+  accountName: 'TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH',
+  qrAccountName: 'TRUONG DAI HOC Y KHOA PHAM NGOC THACH',
+  swiftCode: 'BFTVVNVX',
 };
 
 /**
@@ -43,7 +47,7 @@ export function generateVietQrUrl(params: {
 }): string {
   const bank = params.bankConfig || OFFICIAL_CME_BANK;
   const encodedMemo = encodeURIComponent(params.memo);
-  const encodedName = encodeURIComponent(bank.accountName);
+  const encodedName = encodeURIComponent(bank.qrAccountName || bank.accountName);
   const amount = Math.max(0, Math.floor(params.amount || 0));
 
   return `https://img.vietqr.io/image/${bank.bankId}-${bank.accountNo}-compact2.png?amount=${amount}&addInfo=${encodedMemo}&accountName=${encodedName}`;

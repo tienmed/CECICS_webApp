@@ -544,6 +544,20 @@ function CmeRegistrationContent() {
 
                       <div className="flex items-center justify-between p-2.5 bg-white rounded-lg border border-slate-200">
                         <div>
+                          <span className="text-slate-500 text-[11px] block">Mã Swift (Swift Code):</span>
+                          <strong className="text-slate-800 text-sm font-mono">{OFFICIAL_CME_BANK.swiftCode}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(OFFICIAL_CME_BANK.swiftCode, 'swift')}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[11px] font-semibold transition"
+                        >
+                          {copiedField === 'swift' ? '✓ Đã chép' : 'Sao chép Swift'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between p-2.5 bg-white rounded-lg border border-slate-200">
+                        <div>
                           <span className="text-slate-500 text-[11px] block">Số tiền học phí:</span>
                           <strong className="text-teal-700 text-sm font-bold">
                             {(currentCourse?.hoc_phi || 0).toLocaleString('vi-VN')} VNĐ

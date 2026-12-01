@@ -61,10 +61,16 @@ Hướng dẫn vận hành chuẩn hóa 4 luồng tác vụ chính tại Trung t
 
 ### B. Khóa học Đào tạo Liên tục (CME) & Hội thảo Chuyên đề
 1. **Phối hợp quản trị**: Thực hiện theo đúng *Quy trình thực hiện lớp CME tại CECICS* phối hợp với **Trung tâm Đào tạo Nhân lực Y tế** (`ttdtnhanlucyte@pnt.edu.vn`).
-2. **Đồng bộ Google Calendar**:
+2. **Thông tin chuyển khoản học phí CME chính thức (`[P0-CECICS-CME-BANK-ACCOUNT-INVARIANT]`)**:
+   - **Tên tài khoản:** `TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH`
+   - **Số tài khoản:** `1727728888`
+   - **Ngân hàng:** `Ngân hàng TMCP Ngoại thương Việt Nam (Vietcombank) – Chi nhánh Hùng Vương` (Mã BIN VietQR NAPAS: `970436`)
+   - **Mã Swift (Swift Code):** `BFTVVNVX`
+   - **Cú pháp nội dung chuyển khoản:** `CME <Mã_Khóa> <SĐT_hoặc_CCCD>` (cấu hình tập trung tại `OFFICIAL_CME_BANK` trong `src/lib/cme-utils.ts`).
+3. **Đồng bộ Google Calendar**:
    - Tự động thêm học viên và giảng viên trực tiếp vào danh sách **Attendees** của sự kiện Calendar thuộc `cecics@pnt.edu.vn`.
    - Bật cờ `sendInvites: false` / `sendUpdates: 'none'`, cấm gửi tệp đính kèm `.ics` qua email.
-3. **Các chương trình chuẩn hóa tiêu biểu**:
+4. **Các chương trình chuẩn hóa tiêu biểu**:
    - *Train the Healthcare Simulation Trainer* (BSCKI. Bùi Phan Quỳnh Phương chủ nhiệm - Chuẩn SESAM).
    - Hội thảo chuyên môn mô phỏng (ví dụ: *Corticoid và mặt trái qua mô phỏng lâm sàng*, *Cấp cứu sốc phản vệ và ngừng tuần hoàn in-situ*).
 

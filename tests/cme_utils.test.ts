@@ -15,13 +15,20 @@ describe('CME Utilities & Calendar Attendee Sync Tests', () => {
     expect(memoSpecialChars).toBe('CME CME202602 079088001122');
   });
 
-  it('sinh URL VietQR hợp lệ với đầy đủ cấu hình ngân hàng Sacombank ĐHYK Phạm Ngọc Thạch', () => {
+  it('sinh URL VietQR hợp lệ với đầy đủ cấu hình ngân hàng Vietcombank CN Hùng Vương ĐHYK Phạm Ngọc Thạch', () => {
+    expect(OFFICIAL_CME_BANK.bankId).toBe('970436');
+    expect(OFFICIAL_CME_BANK.accountNo).toBe('1727728888');
+    expect(OFFICIAL_CME_BANK.swiftCode).toBe('BFTVVNVX');
+    expect(OFFICIAL_CME_BANK.accountName).toBe('TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH');
+    expect(OFFICIAL_CME_BANK.bankName).toContain('Vietcombank');
+    expect(OFFICIAL_CME_BANK.bankName).toContain('Chi nhánh Hùng Vương');
+
     const qrUrl = generateVietQrUrl({
       amount: 2500000,
       memo: 'CME CME-2026-02 0903123456',
     });
 
-    expect(qrUrl).toContain(`https://img.vietqr.io/image/${OFFICIAL_CME_BANK.bankId}-${OFFICIAL_CME_BANK.accountNo}-compact2.png`);
+    expect(qrUrl).toContain('https://img.vietqr.io/image/970436-1727728888-compact2.png');
     expect(qrUrl).toContain('amount=2500000');
     expect(qrUrl).toContain('accountName=TRUONG%20DAI%20HOC%20Y%20KHOA%20PHAM%20NGOC%20THACH');
   });

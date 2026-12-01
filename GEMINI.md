@@ -116,6 +116,12 @@ Hệ thống Vận hành Số hóa Trung tâm Kỹ năng & Sáng tạo Mô phỏ
   - **Luồng Hành chính (Admin)**: Mọi giao dịch qua `cecics@pnt.edu.vn`. Tiếp nhận hồ sơ/tư vấn CME qua đầu mối thường trực CN. Nguyễn Như Quỳnh (`0708.180.889` - `quynhnn@pnt.edu.vn`). Lãnh đạo phụ trách hành chính: BS. Nguyễn Minh Luân. Định kỳ rà soát phân bổ chi phí quản lý gián tiếp 3% CME với Phòng TCKT.
   - **Luồng Kỹ thuật (Technical)**: Quản lý hạ tầng mô phỏng Lầu 7, 8, 9 (Khu C) và cơ sở Tân Nhựt. Tự động kiểm tra xung đột phòng và trạng thái bảo dưỡng trước khi gán ca học. Thiết lập định mức vật tư tiêu hao chuẩn và chuẩn bị trước ca học 30 phút.
   - **Luồng Đào tạo (Training & CME)**: Lịch giảng phân nhóm tuần T2-CN kèm huy hiệu buổi trực quan. Hoán đổi lịch giảng 2 chiều đối ứng cùng lớp sau ngày hiện tại. Mở lớp CME phối hợp Trung tâm Đào tạo Nhân lực Y tế, đồng bộ Google Calendar tự động add Attendee không gửi file `.ics`. Các khóa chuẩn hóa: Train-the-Trainer (SESAM), Hội thảo Corticoid và cấp cứu mô phỏng.
+  - **Thông Tin Chuyển Khoản Học Phí CME Chính Thức ([P0-CECICS-CME-BANK-ACCOUNT-INVARIANT])**:
+    - **Tên tài khoản**: `TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH`
+    - **Số tài khoản**: `1727728888`
+    - **Ngân hàng**: `Ngân hàng TMCP Ngoại thương Việt Nam (Vietcombank) – Chi nhánh Hùng Vương` (Mã BIN VietQR NAPAS: `970436`)
+    - **Mã Swift (Swift Code)**: `BFTVVNVX`
+    - **Cú pháp nội dung chuyển khoản**: `CME <Mã_Khóa> <SĐT_hoặc_CCCD>` (cấu hình chuẩn tại `OFFICIAL_CME_BANK` trong `src/lib/cme-utils.ts`).
   - **Luồng Nghiên cứu Khoa học (Research)**: Quản lý sổ cái đề tài tại `data/research_projects.json` và phân hệ `/nghien-cuu`. Bao quát đề tài báo cáo Hội nghị VAME (khung ECD trạm thi OSCE), Phiên Mô phỏng Lâm sàng HNKHCN XIX, và các sáng kiến cấp Trường về mô hình tổ chức lớp học mô phỏng, Người bệnh Chuẩn và bộ công cụ CVI-CVR.
 - **Quy Chuẩn Chứng Độ Giá Trị Nội Dung CVI - CVR Trạm Mô Phỏng & Bảng Kiểm OSCE ([P0-CECICS-CVI-CVR-VALIDATION-INVARIANT])**:
   - **Tiêu chuẩn tính toán chuẩn y khoa**:
