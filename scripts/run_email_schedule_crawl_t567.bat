@@ -1,0 +1,8 @@
+@echo off
+REM =========================================================================
+REM CECICS Incoming Email Schedule Crawler (Thu / Fri / Sat - 17:00)
+REM Cào email lịch phòng / giảng đường gửi đến để chốt lịch tuần kế tiếp
+REM =========================================================================
+cd /d "E:\CECICS_webApp"
+if not exist "data" mkdir "data"
+call npx tsx scripts/email_schedule_cron.ts --mode=crawl >> "data\email_schedule_cron.log" 2>&1

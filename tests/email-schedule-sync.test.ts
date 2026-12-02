@@ -10,6 +10,12 @@ import {
   parseVnDate,
   type IncomingScheduleEmailMeta,
 } from '@/lib/email-schedule-sync';
+import {
+  buildVanWeeklyPreviewEmailHtml,
+  getNextWeekRangeVn,
+  VAN_RECIPIENT_EMAIL,
+  type EmailScheduleCrawlCache,
+} from '@/lib/email-schedule-digest';
 import type { DatabaseSnapshot } from '@/core/types';
 
 describe('email-schedule-sync filters', () => {
@@ -232,5 +238,35 @@ describe('email-schedule-sync parsers & Smart Diff', () => {
     expect(diff.onlyInEmail[0].id).toBe('EXL-2');
     expect(diff.onlyInSheets).toHaveLength(1);
     expect(diff.onlyInSheets[0].session.session_id).toBe('B-2026-CK1-LT06');
+  });
+
+  it('tính đúng khung Tuần kế tiếp cho T5/T6/T7/CN và tạo email xem trước cho Vân (vanpnt@pnt.edu.vn)', () => {
+    expect(VAN_RECIPIENT_EMAIL).toBe('vanpnt@pnt.edu.vn');
+    // Thứ 5 03/12/2026 17:00 VN -> tuần kế tiếp là T2 07/12/2026 - CN 13/12/2026
+    const thuNext = getNextWeekRangeVn(new Date('2026-12-03T10:00:00.000Z'));
+    expect(thuNext.mondayYmd).toBe('2026-12-07');
+    expect(thuNext.sundayYmd).toBe('2026-12-13');
+
+    // Chủ Nhật 06/12/2026 08:00 VN -> tuần kế tiếp vẫn là T2 07/12/2026 - CN 13/12/2026
+    const sunNext = getNextWeekRangeVn(new Date('2026-12-06T01:00:00.000Z'));
+    expect(sunNext.mondayYmd).toBe('2026-12-07');
+    expect(sunNext.sundayYmd).toBe('2026-12-13');
+
+    const cache: EmailScheduleCrawlCache = {
+      updatedAt: '2026-12-06T01:00:00.000Z',
+      weekKey: sunNext.mondayYmd,
+      runHistory: [{ ranAt: '2026-12-05T10:00:00.000Z', mode: 'crawl', emailsFound: 1, itemsExtracted: 1 }],
+      entries: {},
+    };
+    const emptySnap = { Users: [], Rooms: [], Sessions: [] } as unknown as DatabaseSnapshot;
+    const { subject, html } = buildVanWeeklyPreviewEmailHtml({
+      nextWeek: sunNext,
+      cache,
+      diffResults: [],
+      snapshot: emptySnap,
+    });
+    expect(subject).toContain('07/12/2026');
+    expect(html).toContain('Phạm Nguyễn Tường Vân');
+    expect(html).toContain('cecics@pnt.edu.vn');
   });
 });
