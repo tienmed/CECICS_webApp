@@ -149,7 +149,6 @@ export function buildVanWeeklyPreviewEmailHtml(params: VanSundayPreviewParams): 
 
   <div style="padding: 22px 24px;">
     <p style="margin-top: 0;">Kính gửi <strong>${VAN_RECIPIENT_NAME}</strong>,</p>
-    <p>Hệ thống CECICS đã tự động quét hộp thư đến <code>cecics@pnt.edu.vn</code> vào các ngày <strong>Thứ 5, Thứ 6, Thứ 7</strong> (chỉ lấy thư gửi đến từ Phòng QLĐT, SĐH, Khoa/Bộ môn; đã loại trừ hoàn toàn thư lịch tuần do CECICS gửi đi) và đối soát với lịch giảng tuần kế tiếp. Kính gửi chị xem trước để rà soát và chốt lịch:</p>
 
     <!-- 4 Ô thống kê nhanh -->
     <table style="width: 100%; border-collapse: separate; border-spacing: 8px 0; margin: 16px -8px;">
