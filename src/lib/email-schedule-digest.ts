@@ -108,7 +108,7 @@ export function buildVanWeeklyPreviewEmailHtml(params: VanSundayPreviewParams): 
   subject: string;
   html: string;
 } {
-  const { nextWeek, cache, diffResults, snapshot, webAppUrl = 'http://localhost:3000/lich-giang' } = params;
+  const { nextWeek, cache, diffResults, snapshot, webAppUrl = 'https://cecicswebapp.vercel.app/lich-giang' } = params;
   const userById = new Map((snapshot.Users || []).map((u) => [u.user_id, u]));
   const roomById = new Map((snapshot.Rooms || []).map((r) => [r.room_id, r]));
 

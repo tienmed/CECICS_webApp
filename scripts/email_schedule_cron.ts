@@ -161,7 +161,7 @@ async function main() {
     snapshot,
     webAppUrl: process.env.NEXT_PUBLIC_APP_URL
       ? `${process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/lich-giang`
-      : 'http://localhost:3000/lich-giang',
+      : 'https://cecicswebapp.vercel.app/lich-giang',
   });
 
   const previewFile = path.resolve(process.cwd(), 'data/van_sunday_preview_latest.html');
