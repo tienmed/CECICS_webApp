@@ -27,6 +27,7 @@ import { ROLES, SESSION_PROGRAMS, SESSION_TYPES, type SessionRecord, type UserRe
 import { useApp } from '@/components/AppProvider';
 import { Badge, Card, Modal, PageHeader } from '@/components/ui';
 import { AiAdvisorModal } from '@/components/AiAdvisorModal';
+import { EmailScheduleSyncModal } from '@/components/EmailScheduleSyncModal';
 import { extractWeeklyScheduleItems, formatDmy, getWeekList } from '@/lib/weekly-schedule-print';
 
 type FormState = {
@@ -61,6 +62,7 @@ export default function SchedulePage() {
   const [onlyMine, setOnlyMine] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [emailSyncOpen, setEmailSyncOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncLecturerId, setSyncLecturerId] = useState('');
   const [syncPersonalEmail, setSyncPersonalEmail] = useState('');
@@ -619,6 +621,18 @@ export default function SchedulePage() {
               <span>✨</span>
               <span>Hỏi Trợ lý AI</span>
             </button>
+
+            {(canCreate || canEdit) && (
+              <button
+                type="button"
+                onClick={() => setEmailSyncOpen(true)}
+                className="px-3.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-300 text-sm font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                title="Quét email gửi đến (Excel & PDF giảng đường) và đối soát với lịch CECICS"
+              >
+                <span>📥</span>
+                <span>Đối soát Email lịch</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1501,6 +1515,7 @@ export default function SchedulePage() {
       </Modal>
 
       <AiAdvisorModal isOpen={aiModalOpen} onClose={() => setAiModalOpen(false)} />
+      <EmailScheduleSyncModal open={emailSyncOpen} onClose={() => setEmailSyncOpen(false)} />
     </div>
   );
 }
