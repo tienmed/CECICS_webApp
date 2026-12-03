@@ -156,10 +156,10 @@
     "semantic_hash": "2fda43c4623145334ff53c691f8ec4f9"
   },
   "src/app/(app)/lich-giang/page.tsx": {
-    "mtime": 1796014040.1235452,
-    "seen": 1796014183.9996831,
-    "ast_hash": "0aa3182aa3b028e2430a00644c9048cf",
-    "semantic_hash": "0aa3182aa3b028e2430a00644c9048cf"
+    "mtime": 1796179818.8222945,
+    "seen": 1796180044.4511595,
+    "ast_hash": "35ff64aecb1c2222e571b7fb5dd61032",
+    "semantic_hash": ""
   },
   "src/app/(app)/lop-mo-phong/page.tsx": {
     "mtime": 1795596388.0409522,
@@ -360,10 +360,10 @@
     "semantic_hash": "9e9052a8c3d3392b341a763332d15884"
   },
   "src/lib/excel-export.ts": {
-    "mtime": 1795156074.961979,
-    "seen": 1795179905.2082922,
-    "ast_hash": "d109148ef7520d7a8edab26d2abaa4f4",
-    "semantic_hash": "d109148ef7520d7a8edab26d2abaa4f4"
+    "mtime": 1796257740.2088687,
+    "seen": 1796259032.2372136,
+    "ast_hash": "f4ba990eccc97f2329c8bcb735e5056c",
+    "semantic_hash": ""
   },
   "src/lib/gas-client.ts": {
     "mtime": 1795097796.5597422,
@@ -456,10 +456,10 @@
     "semantic_hash": "b0fca67aae8974118d1a5b9cda6327a8"
   },
   ".agent/skills/graphify-rag/SKILL.md": {
-    "mtime": 1795104098.7792556,
-    "seen": 1795179905.2082922,
-    "ast_hash": "63160a761dc0123379e114ca1927d2a1",
-    "semantic_hash": "63160a761dc0123379e114ca1927d2a1"
+    "mtime": 1795659788.7967956,
+    "seen": 1796180044.4511595,
+    "ast_hash": "f526b9f316b13a9da608ee498b8bbae2",
+    "semantic_hash": ""
   },
   ".agent/skills/microsoft-token-economizer/SKILL.md": {
     "mtime": 1795106354.8491256,
@@ -474,9 +474,9 @@
     "semantic_hash": "11c0b2d0301224924092deb4961e86b1"
   },
   "GEMINI.md": {
-    "mtime": 1795658075.227655,
-    "seen": 1795658272.407515,
-    "ast_hash": "7c81baccbac219d9246e04d4a2efb188",
+    "mtime": 1796098914.1987727,
+    "seen": 1796180044.4511595,
+    "ast_hash": "b90a4e48e75ec198d99f701bbfe2603a",
     "semantic_hash": ""
   },
   "docs/HUONG_DAN_CAI_DAT.md": {
@@ -492,10 +492,10 @@
     "semantic_hash": "890a86776b963405e48b42918db30ce2"
   },
   "docs/SOP_NHAP_LIEU.md": {
-    "mtime": 1795098395.6961665,
-    "seen": 1795179905.2082922,
-    "ast_hash": "cc2a0acb13efe200d9a829074ee6a5d4",
-    "semantic_hash": "cc2a0acb13efe200d9a829074ee6a5d4"
+    "mtime": 1795690276.0041635,
+    "seen": 1796180044.4511595,
+    "ast_hash": "9a5bf2ac4dd9d799ca9327cbd703e505",
+    "semantic_hash": ""
   },
   "src/app/(app)/osce/page.tsx": {
     "mtime": 1795741967.0628502,
@@ -522,10 +522,10 @@
     "semantic_hash": "e3ab47396603f63672d575de6350ef6b"
   },
   "src/lib/sim-pdf.ts": {
-    "mtime": 1795191469.943867,
-    "seen": 1795401328.7090425,
-    "ast_hash": "e48012d433eba0daf75aab4d2fa9d764",
-    "semantic_hash": "e48012d433eba0daf75aab4d2fa9d764"
+    "mtime": 1796257952.958248,
+    "seen": 1796259032.2372136,
+    "ast_hash": "d733faad30fbd2ac7bfaddb7551428a0",
+    "semantic_hash": ""
   },
   "tests/osce-circuit.test.ts": {
     "mtime": 1795596388.4916823,
@@ -547,11 +547,10 @@
     "ast_empty": true
   },
   "data/simulation_digest_history.json": {
-    "mtime": 1796098952.7886105,
-    "seen": 1796099000.4358459,
-    "ast_hash": "1faf97c9caa2922a23c15dbef4e05b19",
-    "semantic_hash": "1faf97c9caa2922a23c15dbef4e05b19",
-    "ast_empty": true
+    "mtime": 1796258943.5220418,
+    "seen": 1796259032.235204,
+    "ast_hash": "cfe385e38192f291d7c96b79bde6dc08",
+    "semantic_hash": ""
   },
   "scripts/generate_email_preview.ts": {
     "mtime": 1795594068.8361456,
@@ -753,9 +752,9 @@
     "semantic_hash": ""
   },
   "public/digests/latest_simulation_digest.html": {
-    "mtime": 1795619682.2176094,
-    "seen": 1795655734.9173796,
-    "ast_hash": "8a7d5800ef8444a9013abda0a75c13e4",
+    "mtime": 1795742070.8027585,
+    "seen": 1796180044.4511595,
+    "ast_hash": "a6ae212972d22ed9dfef6591e54d19f3",
     "semantic_hash": ""
   },
   "public/digests/simulation_digest_2026-11-25.html": {
@@ -843,8 +842,8 @@
     "semantic_hash": "117c822cc0cd8624bc31830d228d22bc"
   },
   "data/research_projects.json": {
-    "mtime": 1796098953.4296758,
-    "seen": 1796099000.4358459,
+    "mtime": 1796258942.7849665,
+    "seen": 1796259032.235204,
     "ast_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "semantic_hash": "612314a6fd2c636a57bc30e53a7c92eb",
     "ast_empty": true
@@ -856,16 +855,16 @@
     "semantic_hash": "0780c7781d468cd2b676ce2704806910"
   },
   "src/app/(app)/thu-ky/page.tsx": {
-    "mtime": 1795741863.0986562,
-    "seen": 1795742162.5885034,
-    "ast_hash": "67db9750a1e57c3520a6cad25a7c6de0",
-    "semantic_hash": "67db9750a1e57c3520a6cad25a7c6de0"
+    "mtime": 1796257933.2178469,
+    "seen": 1796259032.235204,
+    "ast_hash": "cf33143f112a96d2d5c82440c0074577",
+    "semantic_hash": ""
   },
   "src/app/api/meeting-minutes/route.ts": {
-    "mtime": 1795741863.088964,
-    "seen": 1795742162.594696,
-    "ast_hash": "1b1a3073190c352b66f3e35324e8d8d5",
-    "semantic_hash": "1b1a3073190c352b66f3e35324e8d8d5"
+    "mtime": 1796257906.7231178,
+    "seen": 1796259032.235204,
+    "ast_hash": "86521fe70b62fa63141dc6692d876c14",
+    "semantic_hash": ""
   },
   "src/app/api/research/route.ts": {
     "mtime": 1795709876.5359807,
@@ -984,10 +983,10 @@
     "semantic_hash": "c76afb119ed5eb4e63ac0155f2a896b9"
   },
   "src/lib/weekly-schedule-print.ts": {
-    "mtime": 1796014013.0330827,
-    "seen": 1796014184.041662,
-    "ast_hash": "72cc64d2e8e9ec789f50d0c586505169",
-    "semantic_hash": "72cc64d2e8e9ec789f50d0c586505169"
+    "mtime": 1796258012.1503212,
+    "seen": 1796259032.2372136,
+    "ast_hash": "7197cf787a493fa3a299cca944185b43",
+    "semantic_hash": ""
   },
   "tests/weekly-schedule-print.test.ts": {
     "mtime": 1796014081.5119896,
@@ -1050,5 +1049,155 @@
     "seen": 1796099000.48295,
     "ast_hash": "aad70aa9f7e3bb0cc6c54a422c42825a",
     "semantic_hash": "aad70aa9f7e3bb0cc6c54a422c42825a"
+  },
+  "src/app/api/schedule/email-sync/route.ts": {
+    "mtime": 1796179718.5477278,
+    "seen": 1796180044.4511595,
+    "ast_hash": "3f5e745b83bf73070398b22c84a42133",
+    "semantic_hash": ""
+  },
+  "src/components/EmailScheduleSyncModal.tsx": {
+    "mtime": 1796179966.490483,
+    "seen": 1796180044.4511595,
+    "ast_hash": "bf7c36f58af0e403a0553cf608faf00a",
+    "semantic_hash": ""
+  },
+  "src/lib/email-schedule-sync.ts": {
+    "mtime": 1796179933.0384438,
+    "seen": 1796180044.4511595,
+    "ast_hash": "8d715f6c8fa9cea5e01e2c11838be684",
+    "semantic_hash": ""
+  },
+  "tests/email-schedule-sync.test.ts": {
+    "mtime": 1796180374.6168792,
+    "seen": 1796180497.345286,
+    "ast_hash": "bbc45172437597d85844c3a648242290",
+    "semantic_hash": ""
+  },
+  ".agent/skills/cecics-core-workflows/SKILL.md": {
+    "mtime": 1796098905.1984913,
+    "seen": 1796180044.4511595,
+    "ast_hash": "b19cfc27b1fc8177338e40ff9cd53a3e",
+    "semantic_hash": ""
+  },
+  ".agent/skills/cecics-doc-converter/SKILL.md": {
+    "mtime": 1795710637.0103881,
+    "seen": 1796180044.4511595,
+    "ast_hash": "286acfee110b592dea6e1980715931ee",
+    "semantic_hash": ""
+  },
+  "data/bien_ban_hop_giao_ban_2026_11_27.md": {
+    "mtime": 1795744017.2380948,
+    "seen": 1796180044.4511595,
+    "ast_hash": "124e407ca07c12b921e79d7884806d12",
+    "semantic_hash": ""
+  },
+  "docs/specs/user-edit-save-feedback.md": {
+    "mtime": 1795751807.0027494,
+    "seen": 1796180044.4511595,
+    "ast_hash": "a6c26010876b4ebb240fd6738f07c7db",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/01_Thuyet_Minh_De_Tai_So_Hoa_Toan_Phan_CECICS_c311ed1d.md": {
+    "mtime": 1796259026.0912454,
+    "seen": 1796259032.2372136,
+    "ast_hash": "6755868dd5449985de9447d6729a8973",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/02_Ke_Hoach_Trien_Khai_12_2026_12_2027_d856be17.md": {
+    "mtime": 1796259026.1818197,
+    "seen": 1796259032.2372136,
+    "ast_hash": "2d84dfebd6faacf297cfe6693672e7a5",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/03_Du_Tru_Kinh_Phi_Va_Giai_Trinh_Hieu_Qua_6d818876.md": {
+    "mtime": 1796259026.245699,
+    "seen": 1796259032.2372136,
+    "ast_hash": "85bb225d516b3d7021b2a9e3b636ebce",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/04_Tom_Tat_De_Tai_Keu_Goi_Tham_Gia_Team_CECICS_bf061ad7.md": {
+    "mtime": 1796259026.306068,
+    "seen": 1796259032.2372136,
+    "ast_hash": "135e85b5ee5a9734d91867ddc568ebf2",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/05_Tom_Tat_Thuyet_Minh_Thu_Nho_Noi_Bo_CECICS_4762a5d8.md": {
+    "mtime": 1796180040.1618023,
+    "seen": 1796180044.4511595,
+    "ast_hash": "1adb04fd3c36dd192d84db9687a37bc0",
+    "semantic_hash": ""
+  },
+  "public/digests/simulation_digest_2026-11-27.html": {
+    "mtime": 1795742070.8022165,
+    "seen": 1796180044.4511595,
+    "ast_hash": "a6ae212972d22ed9dfef6591e54d19f3",
+    "semantic_hash": ""
+  },
+  "docs/ho-so-de-tai-so-hoa-cecics/04_Tom_Tat_De_Tai_Keu_Goi_Tham_Gia_Team_CECICS.pdf": {
+    "mtime": 1796135503.963053,
+    "seen": 1796180044.4511595,
+    "ast_hash": "7e0e9ec2102c660668318011f1981e1e",
+    "semantic_hash": ""
+  },
+  "docs/ho-so-de-tai-so-hoa-cecics/05_Tom_Tat_Thuyet_Minh_Thu_Nho_Noi_Bo_CECICS.pdf": {
+    "mtime": 1796136716.97105,
+    "seen": 1796180044.4511595,
+    "ast_hash": "60bb5a7b447c9f2929a853f0ba3fcfa5",
+    "semantic_hash": ""
+  },
+  "data/email_schedule_crawl_cache.json": {
+    "mtime": 1796181024.7372193,
+    "seen": 1796259032.235204,
+    "ast_hash": "e2d5edc75b805ffdbe36579f585e3f0f",
+    "semantic_hash": ""
+  },
+  "scripts/email_schedule_cron.ts": {
+    "mtime": 1796181015.9802568,
+    "seen": 1796259032.235204,
+    "ast_hash": "1fa3d8eacf677474c2f58e3f3b1c505a",
+    "semantic_hash": ""
+  },
+  "src/lib/email-schedule-digest.ts": {
+    "mtime": 1796181015.1279972,
+    "seen": 1796259032.2372136,
+    "ast_hash": "2d6d5239b2eee7c0880d60879ccebf78",
+    "semantic_hash": ""
+  },
+  "data/van_sunday_preview_latest.html": {
+    "mtime": 1796181026.0540388,
+    "seen": 1796259032.2372136,
+    "ast_hash": "eddf43675e12b3d588ea5fee12587900",
+    "semantic_hash": ""
+  },
+  "tests/vietnamese-docx-export.test.ts": {
+    "mtime": 1796258924.1466641,
+    "seen": 1796259032.2372136,
+    "ast_hash": "6f1cb2bc5b9a6be4801e2c1249f1e570",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/06_Thuyet_Minh_De_Tai_NCKH_Mau_Chuan_PNTU_e38df4e5.md": {
+    "mtime": 1796259026.4824471,
+    "seen": 1796259032.2372136,
+    "ast_hash": "fc9fdc205da0a88e9bf6fee04aafc58d",
+    "semantic_hash": ""
+  },
+  "graphify-out/converted/07_Phu_Luc_Bo_Cau_Hoi_Khao_Sat_Baseline_Va_SUS_3_Nhom_Doi_Tuong_0a588db2.md": {
+    "mtime": 1796259027.4386413,
+    "seen": 1796259032.2372136,
+    "ast_hash": "e99bcb956c606551af1c9d01f538dd49",
+    "semantic_hash": ""
+  },
+  "docs/ho-so-de-tai-so-hoa-cecics/06_Thuyet_Minh_De_Tai_NCKH_Mau_Chuan_PNTU.pdf": {
+    "mtime": 1796181363.0342512,
+    "seen": 1796259032.2372136,
+    "ast_hash": "f6e040c1e793418965b146e5111b37e6",
+    "semantic_hash": ""
+  },
+  "package-lock.json": {
+    "mtime": 1795135696.3888125,
+    "seen": 1796180044.4511595,
+    "ast_hash": "1c87b292578e63ff34d50ca79b1c88dd",
+    "semantic_hash": ""
   }
 }
