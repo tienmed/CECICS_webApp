@@ -100,7 +100,18 @@ export function generateSimClassEOfficeHtml(params: {
   <style>
     @page {
       size: A4 portrait;
-      margin: 15mm 15mm 15mm 15mm;
+      margin: 20mm 15mm 20mm 30mm;
+      @top-center {
+        content: counter(page);
+        font-family: 'Times New Roman', Times, serif;
+        font-size: 13pt;
+        color: #000000;
+      }
+    }
+    @page :first {
+      @top-center {
+        content: none;
+      }
     }
     body {
       font-family: 'Times New Roman', Times, serif;
@@ -110,6 +121,9 @@ export function generateSimClassEOfficeHtml(params: {
       background: #ffffff;
       margin: 0;
       padding: 20px;
+    }
+    p, .para {
+      margin: 0 0 6pt 0;
     }
     .page-break {
       page-break-after: always;
@@ -141,10 +155,41 @@ export function generateSimClassEOfficeHtml(params: {
       text-align: center;
       padding: 0;
     }
+    .org-parent {
+      font-size: 12pt;
+      font-weight: normal;
+      text-transform: uppercase;
+    }
+    .org-name {
+      font-size: 12pt;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .motto-top {
+      font-size: 12pt;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .motto-sub {
+      display: inline-block;
+      font-size: 13pt;
+      font-weight: bold;
+      border-bottom: 1px solid #000000;
+      padding-bottom: 2px;
+    }
+    .doc-num {
+      font-size: 13pt;
+      margin-top: 4pt;
+    }
+    .date-line {
+      font-size: 13pt;
+      font-style: italic;
+      margin-top: 4pt;
+    }
     .sub-line {
       display: inline-block;
-      width: 120px;
-      border-bottom: 1px solid #000;
+      width: 40%;
+      border-bottom: 1px solid #000000;
       margin-top: 3px;
     }
     .doc-title {
@@ -152,23 +197,31 @@ export function generateSimClassEOfficeHtml(params: {
       font-size: 14pt;
       font-weight: bold;
       text-transform: uppercase;
-      margin: 15px 0 5px 0;
+      margin: 12pt 0 6pt 0;
     }
     .doc-subtitle {
       text-align: center;
-      font-size: 12pt;
+      font-size: 13pt;
       font-style: italic;
-      margin-bottom: 15px;
+      margin-bottom: 12pt;
     }
     .data-table {
       width: 100%;
       border-collapse: collapse;
-      margin: 12px 0;
+      margin: 10pt 0;
+    }
+    .data-table thead {
+      display: table-header-group;
+    }
+    .data-table tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .data-table th, .data-table td {
-      border: 1px solid #000;
-      padding: 6px 8px;
+      border: 1px solid #000000;
+      padding: 5pt 6pt;
       font-size: 11pt;
+      color: #000000;
     }
     .data-table th {
       background-color: #f2f2f2;
@@ -181,7 +234,11 @@ export function generateSimClassEOfficeHtml(params: {
     .sign-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 25px;
+      margin-top: 18pt;
+      font-size: 13pt;
+      color: #000000;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .sign-table td {
       width: 33.33%;
@@ -272,16 +329,15 @@ export function generateSimClassEOfficeHtml(params: {
     <table class="header-table">
       <tr>
         <td style="width: 48%;">
-          <strong>TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</strong><br/>
-          <strong>TRUNG TÂM MÔ PHỎNG LÂM SÀNG (CECICS)</strong><br/>
-          Số: ..... /DTTB-CECICS<br/>
+          <div class="org-parent">TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</div>
+          <div class="org-name">TRUNG TÂM MÔ PHỎNG LÂM SÀNG (CECICS)</div>
           <span class="sub-line"></span>
+          <div class="doc-num">Số: ..... /DTTB-CECICS</div>
         </td>
         <td style="width: 52%;">
-          <strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><br/>
-          <strong>Độc lập - Tự do - Hạnh phúc</strong><br/>
-          <em>TP. Hồ Chí Minh, ngày ${ngayStr} tháng ${thangStr} năm ${namStr}</em><br/>
-          <span class="sub-line"></span>
+          <div class="motto-top">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+          <div><span class="motto-sub">Độc lập - Tự do - Hạnh phúc</span></div>
+          <div class="date-line">TP. Hồ Chí Minh, ngày ${ngayStr} tháng ${thangStr} năm ${namStr}</div>
         </td>
       </tr>
     </table>
@@ -401,15 +457,14 @@ export function generateSimClassEOfficeHtml(params: {
     <table class="header-table">
       <tr>
         <td style="width: 48%;">
-          <strong>TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</strong><br/>
-          <strong>BỘ MÔN: ${deptTitle.toUpperCase()}</strong><br/>
+          <div class="org-parent">TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</div>
+          <div class="org-name">BỘ MÔN: ${deptTitle.toUpperCase()}</div>
           <span class="sub-line"></span>
         </td>
         <td style="width: 52%;">
-          <strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><br/>
-          <strong>Độc lập - Tự do - Hạnh phúc</strong><br/>
-          <em>TP. Hồ Chí Minh, ngày ${ngayStr} tháng ${thangStr} năm ${namStr}</em><br/>
-          <span class="sub-line"></span>
+          <div class="motto-top">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+          <div><span class="motto-sub">Độc lập - Tự do - Hạnh phúc</span></div>
+          <div class="date-line">TP. Hồ Chí Minh, ngày ${ngayStr} tháng ${thangStr} năm ${namStr}</div>
         </td>
       </tr>
     </table>
@@ -417,7 +472,7 @@ export function generateSimClassEOfficeHtml(params: {
     <div class="doc-title">KẾ HOẠCH SỬ DỤNG MÔ HÌNH TẠI TRUNG TÂM CECICS</div>
     <div class="doc-subtitle">NĂM HỌC 2026 - 2027</div>
 
-    <div style="margin-bottom: 15px; font-size: 12pt; line-height: 1.6;">
+    <div style="margin-bottom: 12pt; font-size: 13pt; line-height: 1.35;">
       <div>• <strong>Khoa / Bộ môn:</strong> ${deptTitle}</div>
       <div>• <strong>Khóa đào tạo:</strong> ${simClass.doi_tuong_hoc_vien || 'Sinh viên Y khoa'}</div>
       <div>• <strong>Giảng viên phụ trách:</strong> ${lecturerTitle} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>SĐT liên hệ:</strong> ${simClass.sdt_lien_he || '...'}</div>
@@ -488,14 +543,14 @@ export function generateSimClassEOfficeHtml(params: {
     <table class="header-table">
       <tr>
         <td style="width: 48%;">
-          <strong>TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</strong><br/>
-          <strong>TRUNG TÂM CECICS</strong><br/>
+          <div class="org-parent">TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</div>
+          <div class="org-name">TRUNG TÂM CECICS</div>
           <span class="sub-line"></span>
         </td>
         <td style="width: 52%;">
-          <strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><br/>
-          <strong>Độc lập - Tự do - Hạnh phúc</strong><br/>
-          <span class="sub-line"></span>
+          <div class="motto-top">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+          <div><span class="motto-sub">Độc lập - Tự do - Hạnh phúc</span></div>
+          <div class="date-line">TP. Hồ Chí Minh, ngày ${ngayStr} tháng ${thangStr} năm ${namStr}</div>
         </td>
       </tr>
     </table>

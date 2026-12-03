@@ -187,29 +187,56 @@ export function generateWeeklySchedulePrintHtml(params: {
         .join('')
     : '<tr><td colspan="9" class="c">Không có hoạt động nào được lên lịch trong tuần này.</td></tr>';
 
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+
   return `<!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><title>Lịch hoạt động Tuần ${weekNumber} - CECICS</title>
 <style>
-@page { size: A4 landscape; margin: 5mm 6mm; }
-body{font-family:"Times New Roman",serif;font-size:11px;color:#000;margin:0;padding:6px}
-h1{font-size:16px;text-align:center;margin:4px 0 2px;text-transform:uppercase}
-.sub{text-align:center;font-style:italic;margin-bottom:6px}
-table{width:100%;border-collapse:collapse}
-th,td{border:1px solid #000;padding:3px 4px;vertical-align:middle}
-th{background:#e5e7eb;text-transform:uppercase;font-size:10.5px}
-.c{text-align:center}.b{font-weight:bold}.d{font-weight:normal;font-size:10px}
-tr.le td{background:#fecaca;color:#991b1b;font-weight:bold}
-tr.hop td{background:#fef08a;font-weight:bold}
-tr{page-break-inside:avoid}
-.sign{display:flex;justify-content:space-around;margin-top:14px;text-align:center;page-break-inside:avoid}
-.sign div{width:40%}.sign .n{margin-top:50px;font-weight:bold}
+@page { size: A4 landscape; margin: 20mm 15mm 20mm 30mm; @top-center { content: counter(page); font-family: "Times New Roman", Times, serif; font-size: 13pt; color: #000000; } }
+@page :first { @top-center { content: none; } }
+body{font-family:"Times New Roman",Times,serif;font-size:13pt;line-height:1.35;color:#000000;background:#ffffff;margin:0;padding:12pt}
+.hdr{width:100%;border-collapse:collapse;margin-bottom:10pt}
+.hdr td{border:none;vertical-align:top;text-align:center;padding:0}
+.org-parent{font-size:12pt;font-weight:normal;text-transform:uppercase}
+.org-name{font-size:12pt;font-weight:bold;text-transform:uppercase}
+.org-line{display:inline-block;width:40%;border-bottom:1px solid #000000;margin-top:2pt}
+.motto-top{font-size:12pt;font-weight:bold;text-transform:uppercase}
+.motto-sub{font-size:13pt;font-weight:bold;display:inline-block;border-bottom:1px solid #000000;padding-bottom:2pt}
+.date-line{font-size:13pt;font-style:italic;margin-top:4pt}
+h1{font-size:14pt;font-weight:bold;text-align:center;margin:8pt 0 3pt;text-transform:uppercase;color:#000000}
+.sub{font-size:13pt;text-align:center;font-style:italic;margin-bottom:8pt;color:#000000}
+table.sched{width:100%;border-collapse:collapse}
+table.sched thead{display:table-header-group}
+table.sched th,table.sched td{border:1px solid #000000;padding:4pt 5pt;vertical-align:middle;font-size:11pt;color:#000000}
+table.sched th{background:#f2f2f2;text-transform:uppercase;font-weight:bold;text-align:center}
+.c{text-align:center}.b{font-weight:bold}.d{font-weight:normal;font-size:10.5pt}
+tr.le td{background:#f3f4f6;color:#000000;font-weight:bold}
+tr.hop td{background:#f9fafb;color:#000000;font-weight:bold}
+tr{break-inside:avoid;page-break-inside:avoid}
+.sign{display:flex;justify-content:space-around;margin-top:16pt;text-align:center;font-size:13pt;color:#000000;break-inside:avoid;page-break-inside:avoid}
+.sign div{width:42%}.sign .role{font-weight:bold;text-transform:uppercase}.sign .note{font-style:italic;font-size:12pt}.sign .n{margin-top:48pt;font-weight:bold}
 @media print{body{padding:0}}
 </style></head><body>
+<table class="hdr"><tr>
+  <td style="width:45%">
+    <div class="org-parent">TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</div>
+    <div class="org-name">TRUNG TÂM MÔ PHỎNG LÂM SÀNG (CECICS)</div>
+    <span class="org-line"></span>
+  </td>
+  <td style="width:55%">
+    <div class="motto-top">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+    <div><span class="motto-sub">Độc lập - Tự do - Hạnh phúc</span></div>
+    <div class="date-line">TP. Hồ Chí Minh, ngày ${dd} tháng ${mm} năm ${yyyy}</div>
+  </td>
+</tr></table>
 <h1>LỊCH HOẠT ĐỘNG TUẦN ${weekNumber} TẠI CECICS</h1>
-<div class="sub">(Từ ${formatDmy(mondayYmd)} đến ${formatDmy(sundayYmd)})</div>
-<table><thead><tr><th>Thứ</th><th>Buổi</th><th>Giờ</th><th>Nhóm - Lớp</th><th>Phòng</th><th>Nội dung</th><th>Giảng viên</th><th>Chuẩn bị</th><th>KTV</th></tr></thead>
+<div class="sub">(Từ ngày ${formatDmy(mondayYmd)} đến ngày ${formatDmy(sundayYmd)})</div>
+<table class="sched"><thead><tr><th>Thứ</th><th>Buổi</th><th>Giờ</th><th>Nhóm - Lớp</th><th>Phòng</th><th>Nội dung</th><th>Giảng viên</th><th>Chuẩn bị</th><th>KTV</th></tr></thead>
 <tbody>${rows}</tbody></table>
-<div class="sign"><div><b>NGƯỜI LẬP BẢNG</b><div class="n">${esc(preparedBy)}</div></div><div><b>TRƯỞNG TRUNG TÂM</b><div class="n">${esc(leaderBy)}</div></div></div>
+<div class="sign"><div><div class="role">NGƯỜI LẬP BẢNG</div><div class="note">(Ký, ghi rõ họ tên)</div><div class="n">${esc(preparedBy)}</div></div><div><div class="role">TRƯỞNG TRUNG TÂM</div><div class="note">(Ký, ghi rõ họ tên)</div><div class="n">${esc(leaderBy)}</div></div></div>
 ${print ? '<script>window.onload = function() { window.print(); };</script>' : ''}
 </body></html>`;
 }

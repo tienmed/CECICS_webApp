@@ -102,42 +102,54 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. Soạn Prompt cho AI tạo biên bản chuẩn thể thức hành chính y khoa
+    // 1. Soạn Prompt cho AI tạo biên bản chuẩn thể thức /vietnamese-docx & CECICS
     const systemPrompt = `Bạn là Thư ký kiêm Chuyên viên Quản trị Hành chính chuyên nghiệp tại Trung tâm Kỹ năng & Sáng tạo Mô phỏng Lâm sàng (CECICS) - Trường Đại học Y khoa Phạm Ngọc Thạch.
-Nhiệm vụ của bạn là tổng hợp toàn bộ các dữ liệu (ghi âm, hình ảnh, word, excel, ghi chú) thành một BIÊN BẢN HỌP CHUẨN THỂ THỨC HÀNH CHÍNH (Markdown) và trích xuất bảng CÔNG VIỆC CẦN THEO DÕI (Action Items).
+Nhiệm vụ của bạn là tổng hợp toàn bộ các dữ liệu (ghi âm, hình ảnh, word, excel, ghi chú) thành một BIÊN BẢN HỌP CHUẨN THỂ THỨC (Markdown) theo quy chuẩn tiếng Việt (/vietnamese-docx) và trích xuất bảng CÔNG VIỆC CẦN THEO DÕI (Action Items).
+
+NGUYÊN TẮC BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM):
+1. TUYỆT ĐỐI KHÔNG BỊA số liệu, giờ họp, địa điểm, chủ trì, thư ký, thành phần tham dự, căn cứ pháp lý, người ký hay quyết định cuộc họp nếu không có trong dữ liệu đầu vào.
+2. Bất kỳ trường thông tin nào còn thiếu trong đầu vào BẮT BUỘC ghi rõ theo mẫu: [CẦN BỔ SUNG: tên trường thiếu] (ví dụ: [CẦN BỔ SUNG: giờ họp], [CẦN BỔ SUNG: địa điểm], [CẦN BỔ SUNG: họ tên chủ trì], [CẦN BỔ SUNG: hạn chót]).
+3. Phân biệt rạch ròi 3 trạng thái trong Phần II & Phần III:
+   - **Ý kiến thảo luận**: nhận xét, phản ánh của cá nhân/đơn vị.
+   - **Đề xuất (chưa chốt)**: kiến nghị chưa được biểu quyết/thống nhất; KHÔNG suy ra đồng thuận từ việc không có phản hồi.
+   - **Quyết định / Kết luận đã chốt**: chỉ ghi những nội dung đã được chủ trì chốt hoặc tập thể thống nhất rõ ràng; không tự giao người phụ trách hoặc hạn chót nếu cuộc họp chưa thống nhất.
+4. Toàn bộ ngày tháng hiển thị trong nội dung Markdown BẮT BUỘC dùng định dạng Việt Nam dd/mm/yyyy (giờ hh:mm theo 24h).
 
 CẤU TRÚC BIÊN BẢN BẮT BUỘC (4 PHẦN CHÍNH):
 # BIÊN BẢN CUỘC HỌP: [TÊN CUỘC HỌP]
 ## I. THÔNG TIN CHUNG
-- Thời gian: [Ngày dd/mm/yyyy, giờ hh:mm]
-- Địa điểm: [Phòng họp / Trực tuyến]
-- Chủ trì: [Họ và tên người chủ trì]
-- Thư ký: [Họ và tên thư ký]
-- Thành phần tham dự: [Liệt kê nhân sự có mặt]
+- **Thời gian**: Ngày dd/mm/yyyy, lúc hh:mm (hoặc [CẦN BỔ SUNG: thời gian họp])
+- **Địa điểm**: [Phòng họp / Trực tuyến hoặc [CẦN BỔ SUNG: địa điểm]]
+- **Chủ trì**: [Họ và tên người chủ trì hoặc [CẦN BỔ SUNG: chủ trì]]
+- **Thư ký**: [Họ và tên thư ký]
+- **Thành phần tham dự**: [Liệt kê nhân sự có mặt hoặc [CẦN BỔ SUNG: thành phần tham dự]]
 
 ## II. NỘI DUNG THẢO LUẬN & BÁO CÁO
-[Trình bày mạch lạc, súc tích các ý kiến đóng góp, số liệu báo cáo, vấn đề thảo luận]
+### 1. Báo cáo & Ý kiến thảo luận
+[Trình bày mạch lạc các số liệu báo cáo có trong đầu vào và ý kiến trao đổi]
+### 2. Đề xuất chưa chốt / Ý kiến còn khác biệt
+[Liệt kê các đề xuất chờ xem xét thêm; nếu không có ghi "Không ghi nhận"]
 
-## III. KẾT LUẬN & CHỈ ĐẠO CỦA CHỦ TRÌ
-[Liệt kê các quyết sách, ý kiến chỉ đạo then chốt]
+## III. KẾT LUẬN & CHỈ ĐẠO ĐÃ CHỐT CỦA CHỦ TRÌ
+[Chỉ liệt kê các quyết sách, kết luận đã được thống nhất rõ trong đầu vào; nếu chưa có ghi [CẦN BỔ SUNG: kết luận đã chốt]]
 
 ## IV. BẢNG PHÂN CÔNG ĐẦU VIỆC & TIẾN ĐỘ THỰC HIỆN
-| STT | Đầu Việc / Nhiệm Vụ | Người Phụ Trách | Hạn Chót (Deadline) | Mức Độ | Ghi Chú |
+| STT | Đầu Việc / Nhiệm Vụ | Người Phụ Trách | Hạn Chót (dd/mm/yyyy) | Mức Độ | Ghi Chú |
 | --- | --- | --- | --- | --- | --- |
-[Các dòng đầu việc]
+[Các dòng đầu việc đã thống nhất; hạn chót dùng dd/mm/yyyy hoặc [CẦN BỔ SUNG: hạn chót]]
 
 CUỐI CÙNG, BẮT BUỘC TRẢ VỀ KHỐI JSON NẰM TRONG CẶP THẺ \`\`\`json ... \`\`\` với định dạng:
 {
   "tieu_de": "Tên cuộc họp",
   "ngay_hop": "YYYY-MM-DD",
-  "chu_tri": "Tên chủ trì",
+  "chu_tri": "Tên chủ trì hoặc [CẦN BỔ SUNG: chủ trì]",
   "thu_ky": "Tên thư ký",
   "thanh_phan": ["Tên 1", "Tên 2"],
   "action_items": [
     {
       "tieu_de": "Tên đầu việc ngắn gọn",
-      "nguoi_phu_trach": "Họ và tên người nhận việc",
-      "deadline": "YYYY-MM-DD hoặc Chưa xác định",
+      "nguoi_phu_trach": "Họ và tên người nhận việc hoặc [CẦN BỔ SUNG: người phụ trách]",
+      "deadline": "YYYY-MM-DD hoặc [CẦN BỔ SUNG: hạn chót]",
       "muc_do_uu_tien": "Cao" | "Trung bình" | "Thấp",
       "ghi_chu": "Yêu cầu cần đạt"
     }
@@ -197,58 +209,47 @@ CUỐI CÙNG, BẮT BUỘC TRẢ VỀ KHỐI JSON NẰM TRONG CẶP THẺ \`\`\`
       console.warn('Cụm AI PNT gặp sự cố, kích hoạt fallback định dạng chuẩn:', err);
     }
 
-    // 3. Fallback thông minh nếu AI bận hoặc không kết nối được
+    // 3. Fallback chuẩn /vietnamese-docx nếu AI bận hoặc không kết nối được (TUYỆT ĐỐI không bịa dữ kiện)
     if (!aiMarkdown) {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      aiMarkdown = `# BIÊN BẢN CUỘC HỌP: ${meetingTitle.toUpperCase()}
+      const now = new Date();
+      const todayIso = now.toISOString().slice(0, 10);
+      const todayVn = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+      aiMarkdown = `> **[BẢN NHÁP – CẦN RÀ SOÁT]**: Hệ thống AI nội bộ tạm gián đoạn; các trường chưa có trong dữ liệu đầu vào được đánh dấu \`[CẦN BỔ SUNG: ...]\` theo chuẩn biên bản họp.
+
+# BIÊN BẢN CUỘC HỌP: ${meetingTitle.toUpperCase()}
 
 ## I. THÔNG TIN CHUNG
-- **Thời gian**: Ngày ${todayIso}, lúc 08:30.
-- **Địa điểm**: Phòng họp Trung tâm CECICS - Trường Đại học Y khoa Phạm Ngọc Thạch.
-- **Chủ trì**: Ban Giám đốc Trung tâm CECICS.
+- **Thời gian**: Ngày ${todayVn}, lúc [CẦN BỔ SUNG: giờ họp hh:mm].
+- **Địa điểm**: [CẦN BỔ SUNG: địa điểm họp].
+- **Chủ trì**: [CẦN BỔ SUNG: họ và tên người chủ trì].
 - **Thư ký**: ${user.ho_ten}.
-- **Thành phần tham dự**: Lãnh đạo Trung tâm và toàn thể cán bộ nhân viên liên quan.
+- **Thành phần tham dự**: [CẦN BỔ SUNG: danh sách nhân sự tham dự].
 
 ## II. NỘI DUNG THẢO LUẬN & BÁO CÁO
-Cuộc họp đã xem xét và thảo luận các nội dung căn cứ theo tài liệu đính kèm:
-${fileSummaries.map((f, i) => `${i + 1}. Tệp tài liệu: **${f.name}** (${f.type.toUpperCase()})`).join('\n')}
+### 1. Tài liệu & Ghi nhận thảo luận từ đầu vào
+${fileSummaries.length > 0 ? fileSummaries.map((f, i) => `${i + 1}. Tệp tài liệu: **${f.name}** (${f.type.toUpperCase()})`).join('\n') : '- Không có tệp đính kèm.'}
 
-Nội dung trích dẫn chi tiết:
-${combinedSource.slice(0, 1000)}...
+Trích nguyên văn nội dung đầu vào (chờ thư ký biên tập):
+${combinedSource.slice(0, 1500)}${combinedSource.length > 1500 ? '\n...[CẦN BỔ SUNG: xem phần còn lại trong tài liệu gốc]' : ''}
 
-## III. KẾT LUẬN & CHỈ ĐẠO CỦA CHỦ TRÌ
-1. Thống nhất thông qua các nội dung kế hoạch đã trình bày tại cuộc họp.
-2. Yêu cầu các bộ phận và cá nhân được phân công bám sát thời hạn (deadline) để hoàn thành đúng tiến độ.
-3. Giao Đơn vị Hành chính tổng hợp báo cáo kết quả thực hiện vào kỳ giao ban tiếp theo.
+### 2. Đề xuất chưa chốt / Ý kiến còn khác biệt
+- [CẦN BỔ SUNG: các đề xuất chưa thống nhất hoặc ý kiến phản biện]
+
+## III. KẾT LUẬN & CHỈ ĐẠO ĐÃ CHỐT CỦA CHỦ TRÌ
+- [CẦN BỔ SUNG: các quyết định đã được chủ trì chốt tại cuộc họp]
 
 ## IV. BẢNG PHÂN CÔNG ĐẦU VIỆC & TIẾN ĐỘ THỰC HIỆN
-| STT | Đầu Việc / Nhiệm Vụ | Người Phụ Trách | Hạn Chót (Deadline) | Mức Độ | Ghi Chú |
+| STT | Đầu Việc / Nhiệm Vụ | Người Phụ Trách | Hạn Chót (dd/mm/yyyy) | Mức Độ | Ghi Chú |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Hoàn thiện biên bản và lưu trữ hồ sơ | ${user.ho_ten} | ${todayIso} | Trung bình | Lưu trữ tại phân hệ Thư ký |
-| 2 | Rà soát và phân công nhiệm vụ chi tiết | Các đơn vị liên quan | ${todayIso} | Cao | Thực hiện theo kết luận |
+| 1 | [CẦN BỔ SUNG: đầu việc đã thống nhất] | [CẦN BỔ SUNG: người phụ trách] | [CẦN BỔ SUNG: dd/mm/yyyy] | [CẦN BỔ SUNG] | Bản nháp chờ xác nhận |
 `;
       extractedData = {
         tieu_de: meetingTitle,
         ngay_hop: todayIso,
-        chu_tri: 'Ban Giám đốc Trung tâm CECICS',
+        chu_tri: '[CẦN BỔ SUNG: chủ trì]',
         thu_ky: user.ho_ten,
-        thanh_phan: [user.ho_ten, 'Ban Giám đốc', 'Cán bộ nhân viên CECICS'],
-        action_items: [
-          {
-            tieu_de: 'Hoàn thiện biên bản và lưu trữ hồ sơ',
-            nguoi_phu_trach: user.ho_ten,
-            deadline: todayIso,
-            muc_do_uu_tien: 'Trung bình',
-            ghi_chu: 'Lưu trữ tại phân hệ Thư ký',
-          },
-          {
-            tieu_de: 'Rà soát và phân công nhiệm vụ chi tiết',
-            nguoi_phu_trach: 'Các đơn vị liên quan',
-            deadline: todayIso,
-            muc_do_uu_tien: 'Cao',
-            ghi_chu: 'Thực hiện theo kết luận',
-          },
-        ],
+        thanh_phan: [user.ho_ten],
+        action_items: [],
       };
     }
 

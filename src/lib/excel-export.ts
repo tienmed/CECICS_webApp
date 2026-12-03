@@ -25,16 +25,19 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
   workbook.created = new Date();
 
   const fontName = 'Times New Roman';
+  const black = 'FF000000';
+
+  // NĐ30: header bảng nền xám nhạt, chữ đen đậm (in đen trắng rõ nét)
   const headerFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FF0F766E' }, // Teal y tế PNT
+    fgColor: { argb: 'FFF2F2F2' },
   };
   const headerFont: Partial<ExcelJS.Font> = {
     name: fontName,
     size: 11,
     bold: true,
-    color: { argb: 'FFFFFFFF' },
+    color: { argb: black },
   };
   const thinBorder: Partial<ExcelJS.Borders> = {
     top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
@@ -43,43 +46,87 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
     right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
   };
 
+  // Lề NĐ30: trên/dưới 20mm, trái 30mm, phải 15mm (đơn vị inch)
+  const nd30Margins = {
+    top: 0.79,
+    bottom: 0.79,
+    left: 1.18,
+    right: 0.59,
+    header: 0.39,
+    footer: 0.39,
+  };
+
+  // headerFooter NĐ30: số trang 13pt Times New Roman giữa, bỏ trang 1
+  const nd30HeaderFooter = {
+    differentFirst: true,
+    oddHeader: '&C&"Times New Roman,Regular"&13&P',
+  };
+
   // -------------------------------------------------------------
   // SHEET 1: BẢNG KÊ GIỜ GIẢNG DẠY - COI THI
   // -------------------------------------------------------------
   const sheet1 = workbook.addWorksheet('Giảng viên & Coi thi', {
-    pageSetup: { orientation: 'landscape', paperSize: 9 },
+    pageSetup: {
+      orientation: 'landscape',
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
   });
 
-  // Header hành chính
+  sheet1.pageSetup.margins = nd30Margins;
+  sheet1.headerFooter = nd30HeaderFooter;
+
+  // --- Header hành chính Sheet 1 ---
+  // Hàng 1: Cơ quan chủ quản — 12pt, HOA, đứng, đen
   sheet1.mergeCells('A1:E1');
   sheet1.getCell('A1').value = 'TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH';
-  sheet1.getCell('A1').font = { name: fontName, size: 11, bold: true };
+  sheet1.getCell('A1').font = { name: fontName, size: 12, bold: false, italic: false, color: { argb: black } };
+  sheet1.getCell('A1').alignment = { horizontal: 'center' };
 
+  // Hàng 2: Cơ quan ban hành — 12pt, HOA, đứng, đậm, đen (bỏ italic)
   sheet1.mergeCells('A2:E2');
   sheet1.getCell('A2').value = 'TRUNG TÂM KỸ NĂNG & SÁNG TẠO MÔ PHỎNG LÂM SÀNG (CECICS)';
-  sheet1.getCell('A2').font = { name: fontName, size: 10, italic: true };
+  sheet1.getCell('A2').font = { name: fontName, size: 12, bold: true, italic: false, color: { argb: black } };
+  sheet1.getCell('A2').alignment = { horizontal: 'center' };
 
+  // Hàng 1 phải: Quốc hiệu — 12pt, HOA, đậm, đen
   sheet1.mergeCells('G1:L1');
   sheet1.getCell('G1').value = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM';
   sheet1.getCell('G1').alignment = { horizontal: 'center' };
-  sheet1.getCell('G1').font = { name: fontName, size: 11, bold: true };
+  sheet1.getCell('G1').font = { name: fontName, size: 12, bold: true, italic: false, color: { argb: black } };
 
+  // Hàng 2 phải: Tiêu ngữ — 13pt, đứng, đậm, gạch chân, đen
   sheet1.mergeCells('G2:L2');
   sheet1.getCell('G2').value = 'Độc lập - Tự do - Hạnh phúc';
   sheet1.getCell('G2').alignment = { horizontal: 'center' };
-  sheet1.getCell('G2').font = { name: fontName, size: 10, italic: true };
+  sheet1.getCell('G2').font = {
+    name: fontName,
+    size: 13,
+    bold: true,
+    italic: false,
+    underline: true,
+    color: { argb: black },
+  };
 
-  // Tiêu đề bảng
+  // Hàng 3: Địa danh, ngày tháng — 13pt, nghiêng, đen
+  sheet1.mergeCells('G3:L3');
+  sheet1.getCell('G3').value = 'TP. Hồ Chí Minh, ngày ... tháng ... năm ...';
+  sheet1.getCell('G3').alignment = { horizontal: 'center' };
+  sheet1.getCell('G3').font = { name: fontName, size: 13, italic: true, color: { argb: black } };
+
+  // Hàng 4: Tiêu đề báo cáo — 14pt, HOA, đậm, đen
   sheet1.mergeCells('A4:L4');
   const deptTitle = departmentName ? ` — BỘ MÔN: ${departmentName.toUpperCase()}` : ' — TOÀN TRƯỜNG';
   sheet1.getCell('A4').value = `BẢNG KÊ THỐNG KÊ GIỜ GIẢNG DẠY & COI THI MÔ PHỎNG${deptTitle}`;
   sheet1.getCell('A4').alignment = { horizontal: 'center' };
-  sheet1.getCell('A4').font = { name: fontName, size: 14, bold: true, color: { argb: 'FF0D5C75' } };
+  sheet1.getCell('A4').font = { name: fontName, size: 14, bold: true, color: { argb: black } };
 
   sheet1.mergeCells('A5:L5');
   sheet1.getCell('A5').value = `Kỳ thống kê: ${metrics.period.label} · Cơ sở: ${campusName} · Đơn vị tính: Giờ thực tế`;
   sheet1.getCell('A5').alignment = { horizontal: 'center' };
-  sheet1.getCell('A5').font = { name: fontName, size: 10, italic: true };
+  sheet1.getCell('A5').font = { name: fontName, size: 10, italic: true, color: { argb: black } };
 
   // Cột bảng Sheet 1
   const s1Headers = [
@@ -154,7 +201,7 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
 
     for (let c = 1; c <= 12; c++) {
       const cell = row.getCell(c);
-      cell.font = { name: fontName, size: 10 };
+      cell.font = { name: fontName, size: 10, color: { argb: black } };
       cell.border = thinBorder;
       if (rowIdx % 2 === 1) {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
@@ -164,7 +211,7 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
     rowIdx++;
   });
 
-  // Dòng TỔNG CỘNG dùng công thức Excel =SUM(...)
+  // Dòng TỔNG CỘNG
   const s1TotalRow = sheet1.getRow(rowIdx);
   s1TotalRow.getCell(1).value = '';
   s1TotalRow.getCell(2).value = '';
@@ -181,10 +228,11 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
 
   for (let c = 1; c <= 12; c++) {
     const cell = s1TotalRow.getCell(c);
-    cell.font = { name: fontName, size: 10, bold: true, color: { argb: 'FF0D5C75' } };
+    // NĐ30: chữ ký / dòng tổng màu đen
+    cell.font = { name: fontName, size: 10, bold: true, color: { argb: black } };
     cell.border = {
-      top: { style: 'thin', color: { argb: 'FF0D5C75' } },
-      bottom: { style: 'double', color: { argb: 'FF0D5C75' } },
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'double', color: { argb: 'FF000000' } },
     };
     if (c >= 5 && c <= 11) {
       cell.alignment = { horizontal: 'right' };
@@ -193,24 +241,24 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
   }
   s1TotalRow.height = 24;
 
-  // Khối 3 Chữ ký
+  // Khối 3 Chữ ký — 13pt, đậm, đen
   const sigRowStart = rowIdx + 3;
   sheet1.mergeCells(`A${sigRowStart}:D${sigRowStart}`);
   sheet1.getCell(`A${sigRowStart}`).value = 'NGƯỜI LẬP BẢNG';
   sheet1.getCell(`A${sigRowStart}`).alignment = { horizontal: 'center' };
-  sheet1.getCell(`A${sigRowStart}`).font = { name: fontName, size: 11, bold: true };
+  sheet1.getCell(`A${sigRowStart}`).font = { name: fontName, size: 13, bold: true, color: { argb: black } };
 
   sheet1.mergeCells(`E${sigRowStart}:H${sigRowStart}`);
   sheet1.getCell(`E${sigRowStart}`).value = departmentName
     ? `ĐẠI DIỆN BỘ MÔN ${departmentName.toUpperCase()}`
     : 'ĐẠI DIỆN ĐẦU MỐI CÁC BỘ MÔN';
   sheet1.getCell(`E${sigRowStart}`).alignment = { horizontal: 'center' };
-  sheet1.getCell(`E${sigRowStart}`).font = { name: fontName, size: 11, bold: true };
+  sheet1.getCell(`E${sigRowStart}`).font = { name: fontName, size: 13, bold: true, color: { argb: black } };
 
   sheet1.mergeCells(`I${sigRowStart}:L${sigRowStart}`);
   sheet1.getCell(`I${sigRowStart}`).value = 'TRƯỞNG TRUNG TÂM CECICS';
   sheet1.getCell(`I${sigRowStart}`).alignment = { horizontal: 'center' };
-  sheet1.getCell(`I${sigRowStart}`).font = { name: fontName, size: 11, bold: true };
+  sheet1.getCell(`I${sigRowStart}`).font = { name: fontName, size: 13, bold: true, color: { argb: black } };
 
   // Dấu xác nhận điện tử nếu có
   if (layer1Lock?.locked) {
@@ -218,7 +266,7 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
     const l1Cell = sheet1.getCell(`E${sigRowStart + 1}`);
     l1Cell.value = `[ĐÃ XÁC NHẬN ĐIỆN TỬ]\nKý bởi: ${layer1Lock.by || 'Đầu mối Bộ môn'}\nLúc: ${layer1Lock.at?.slice(0, 16) || ''}`;
     l1Cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    l1Cell.font = { name: fontName, size: 9, italic: true, color: { argb: 'FF0F766E' } };
+    l1Cell.font = { name: fontName, size: 9, italic: true, color: { argb: black } };
   }
 
   if (layer2Lock?.locked) {
@@ -226,7 +274,7 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
     const l2Cell = sheet1.getCell(`I${sigRowStart + 1}`);
     l2Cell.value = `[ĐÃ DUYỆT & ĐỐI SÁNH CECICS]\nKý bởi: ${layer2Lock.by || 'Lãnh đạo CECICS'}\nLúc: ${layer2Lock.at?.slice(0, 16) || ''}`;
     l2Cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    l2Cell.font = { name: fontName, size: 9, italic: true, color: { argb: 'FF0D5C75' } };
+    l2Cell.font = { name: fontName, size: 9, italic: true, color: { argb: black } };
   }
 
   // Độ rộng cột Sheet 1
@@ -247,27 +295,66 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
   // SHEET 2: CÔNG SUẤT VẬN HÀNH PHÒNG MÔ PHỎNG
   // -------------------------------------------------------------
   const sheet2 = workbook.addWorksheet('Công suất Phòng', {
-    pageSetup: { orientation: 'landscape', paperSize: 9 },
+    pageSetup: {
+      orientation: 'landscape',
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
   });
 
-  sheet2.mergeCells('A1:D1');
-  sheet2.getCell('A1').value = 'TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH - TRUNG TÂM CECICS';
-  sheet2.getCell('A1').font = { name: fontName, size: 11, bold: true };
+  sheet2.pageSetup.margins = nd30Margins;
+  sheet2.headerFooter = nd30HeaderFooter;
 
+  // --- Header hành chính Sheet 2 ---
+  // Hàng 1 trái: Cơ quan chủ quản — 12pt, HOA, đứng, đen
+  sheet2.mergeCells('A1:D1');
+  sheet2.getCell('A1').value = 'TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH';
+  sheet2.getCell('A1').font = { name: fontName, size: 12, bold: false, italic: false, color: { argb: black } };
+  sheet2.getCell('A1').alignment = { horizontal: 'center' };
+
+  // Hàng 2 trái: Cơ quan ban hành — 12pt, HOA, đứng, đậm, đen
+  sheet2.mergeCells('A2:D2');
+  sheet2.getCell('A2').value = 'TRUNG TÂM KỸ NĂNG & SÁNG TẠO MÔ PHỎNG LÂM SÀNG (CECICS)';
+  sheet2.getCell('A2').font = { name: fontName, size: 12, bold: true, italic: false, color: { argb: black } };
+  sheet2.getCell('A2').alignment = { horizontal: 'center' };
+
+  // Hàng 1 phải: Quốc hiệu — 12pt, HOA, đậm, đen
   sheet2.mergeCells('F1:K1');
   sheet2.getCell('F1').value = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM';
   sheet2.getCell('F1').alignment = { horizontal: 'center' };
-  sheet2.getCell('F1').font = { name: fontName, size: 11, bold: true };
+  sheet2.getCell('F1').font = { name: fontName, size: 12, bold: true, italic: false, color: { argb: black } };
 
-  sheet2.mergeCells('A3:K3');
-  sheet2.getCell('A3').value = 'BÁO CÁO CÔNG SUẤT VẬN HÀNH PHÒNG MÔ PHỎNG LÂM SÀNG';
-  sheet2.getCell('A3').alignment = { horizontal: 'center' };
-  sheet2.getCell('A3').font = { name: fontName, size: 14, bold: true, color: { argb: 'FF0D5C75' } };
+  // Hàng 2 phải: Tiêu ngữ — 13pt, đứng, đậm, gạch chân, đen
+  sheet2.mergeCells('F2:K2');
+  sheet2.getCell('F2').value = 'Độc lập - Tự do - Hạnh phúc';
+  sheet2.getCell('F2').alignment = { horizontal: 'center' };
+  sheet2.getCell('F2').font = {
+    name: fontName,
+    size: 13,
+    bold: true,
+    italic: false,
+    underline: true,
+    color: { argb: black },
+  };
 
+  // Hàng 3 phải: Địa danh, ngày tháng — 13pt, nghiêng, đen
+  sheet2.mergeCells('F3:K3');
+  sheet2.getCell('F3').value = 'TP. Hồ Chí Minh, ngày ... tháng ... năm ...';
+  sheet2.getCell('F3').alignment = { horizontal: 'center' };
+  sheet2.getCell('F3').font = { name: fontName, size: 13, italic: true, color: { argb: black } };
+
+  // Hàng 4: Tiêu đề báo cáo — 14pt, HOA, đậm, đen
   sheet2.mergeCells('A4:K4');
-  sheet2.getCell('A4').value = `Kỳ: ${metrics.period.label} · Cơ sở: ${campusName} · Định mức chuẩn: 8 giờ/ngày làm việc (Thứ 2 - Thứ 6)`;
+  sheet2.getCell('A4').value = 'BÁO CÁO CÔNG SUẤT VẬN HÀNH PHÒNG MÔ PHỎNG LÂM SÀNG';
   sheet2.getCell('A4').alignment = { horizontal: 'center' };
-  sheet2.getCell('A4').font = { name: fontName, size: 10, italic: true };
+  sheet2.getCell('A4').font = { name: fontName, size: 14, bold: true, color: { argb: black } };
+
+  sheet2.mergeCells('A5:K5');
+  sheet2.getCell('A5').value = `Kỳ: ${metrics.period.label} · Cơ sở: ${campusName} · Định mức chuẩn: 8 giờ/ngày làm việc (Thứ 2 - Thứ 6)`;
+  sheet2.getCell('A5').alignment = { horizontal: 'center' };
+  sheet2.getCell('A5').font = { name: fontName, size: 10, italic: true, color: { argb: black } };
 
   const s2Headers = [
     'STT',
@@ -327,7 +414,7 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
 
     for (let c = 1; c <= 11; c++) {
       const cell = row.getCell(c);
-      cell.font = { name: fontName, size: 10 };
+      cell.font = { name: fontName, size: 10, color: { argb: black } };
       cell.border = thinBorder;
       if (r2Idx % 2 === 1) {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
@@ -353,10 +440,10 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
 
   for (let c = 1; c <= 11; c++) {
     const cell = s2TotalRow.getCell(c);
-    cell.font = { name: fontName, size: 10, bold: true, color: { argb: 'FF0D5C75' } };
+    cell.font = { name: fontName, size: 10, bold: true, color: { argb: black } };
     cell.border = {
-      top: { style: 'thin', color: { argb: 'FF0D5C75' } },
-      bottom: { style: 'double', color: { argb: 'FF0D5C75' } },
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'double', color: { argb: 'FF000000' } },
     };
     if (c >= 7 && c <= 10) {
       cell.alignment = { horizontal: 'right' };
@@ -365,22 +452,22 @@ export async function generateExcelReportBuffer(opts: ExcelExportOptions): Promi
   }
   s2TotalRow.height = 24;
 
-  // 3 Chữ ký Sheet 2
+  // 3 Chữ ký Sheet 2 — 13pt, đậm, đen
   const s2SigRow = r2Idx + 3;
   sheet2.mergeCells(`A${s2SigRow}:C${s2SigRow}`);
   sheet2.getCell(`A${s2SigRow}`).value = 'KỸ THUẬT VIÊN VẬN HÀNH';
   sheet2.getCell(`A${s2SigRow}`).alignment = { horizontal: 'center' };
-  sheet2.getCell(`A${s2SigRow}`).font = { name: fontName, size: 11, bold: true };
+  sheet2.getCell(`A${s2SigRow}`).font = { name: fontName, size: 13, bold: true, color: { argb: black } };
 
   sheet2.mergeCells(`D${s2SigRow}:G${s2SigRow}`);
   sheet2.getCell(`D${s2SigRow}`).value = 'ĐIỀU PHỐI VIÊN CECICS';
   sheet2.getCell(`D${s2SigRow}`).alignment = { horizontal: 'center' };
-  sheet2.getCell(`D${s2SigRow}`).font = { name: fontName, size: 11, bold: true };
+  sheet2.getCell(`D${s2SigRow}`).font = { name: fontName, size: 13, bold: true, color: { argb: black } };
 
   sheet2.mergeCells(`H${s2SigRow}:K${s2SigRow}`);
   sheet2.getCell(`H${s2SigRow}`).value = 'TRƯỞNG TRUNG TÂM CECICS';
   sheet2.getCell(`H${s2SigRow}`).alignment = { horizontal: 'center' };
-  sheet2.getCell(`H${s2SigRow}`).font = { name: fontName, size: 11, bold: true };
+  sheet2.getCell(`H${s2SigRow}`).font = { name: fontName, size: 13, bold: true, color: { argb: black } };
 
   // Độ rộng cột Sheet 2
   sheet2.getColumn(1).width = 6;

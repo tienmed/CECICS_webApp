@@ -216,14 +216,25 @@ export default function ThuKyPage() {
     setActiveTab('dau_viec');
   };
 
+  // Chuẩn hóa ngày YYYY-MM-DD -> dd/mm/yyyy theo /vietnamese-docx
+  const formatDateVN = (dateStr?: string): string => {
+    if (!dateStr) return '[CẦN BỔ SUNG: ngày]';
+    const trimmed = dateStr.trim();
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+    return trimmed;
+  };
+
   // Xuất file Markdown (.md)
   const handleExportMd = () => {
     if (!generatedMd) return;
-    const blob = new Blob([generatedMd], { type: 'text/markdown;charset=utf-8' });
+    const normalizedMd = generatedMd.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
+    const safeDate = formatDateVN(meetingMeta.ngay_hop).replace(/\//g, '-');
+    const blob = new Blob([normalizedMd], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Bien_ban_${tieuDe.replace(/\s+/g, '_')}_${meetingMeta.ngay_hop}.md`;
+    link.download = `Bien_ban_${tieuDe.replace(/\s+/g, '_')}_${safeDate}.md`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -575,7 +586,7 @@ export default function ThuKyPage() {
                   <div>
                     <h4 className="text-sm font-semibold text-slate-800">{m.tieu_de}</h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      📅 Ngày họp: {m.ngay_hop} | 👤 Chủ trì: {m.chu_tri} | ✍️ Thư ký: {m.thu_ky}
+                      📅 Ngày họp: {formatDateVN(m.ngay_hop)} | 👤 Chủ trì: {m.chu_tri} | ✍️ Thư ký: {m.thu_ky}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -682,7 +693,7 @@ export default function ThuKyPage() {
                         <td className="px-3 py-2.5 text-slate-600">
                           {t.deadline ? (
                             <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">
-                              {t.deadline}
+                              {formatDateVN(t.deadline)}
                             </span>
                           ) : (
                             <span className="text-slate-400 italic">Chưa đặt</span>
@@ -735,7 +746,7 @@ export default function ThuKyPage() {
           <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
             <div className="text-xs text-slate-500 border-b pb-2 flex justify-between items-center">
               <div>
-                <p>📅 Ngày: {selectedMeeting.ngay_hop} | 👤 Chủ trì: {selectedMeeting.chu_tri}</p>
+                <p>📅 Ngày: {formatDateVN(selectedMeeting.ngay_hop)} | 👤 Chủ trì: {selectedMeeting.chu_tri}</p>
                 <p>✍️ Thư ký: {selectedMeeting.thu_ky}</p>
               </div>
               <button
