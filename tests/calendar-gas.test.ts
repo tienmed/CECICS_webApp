@@ -66,4 +66,35 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
 
     expect(icsExam).not.toContain('action=swap');
   });
+
+  it('appsscript.json khai báo đủ scope userinfo.email cho Session.getEffectiveUser()', () => {
+    const manifest = JSON.parse(readFileSync('apps-script/appsscript.json', 'utf8'));
+    expect(manifest.oauthScopes).toContain('https://www.googleapis.com/auth/userinfo.email');
+    expect(manifest.oauthScopes).toContain('https://www.googleapis.com/auth/calendar');
+  });
+
+  it('findEventsForSession_ bỏ qua event khách mời (isOwnedByMe=false) từ tài khoản khác', () => {
+    const guestEv = {
+      getId: () => 'ev-guest-1',
+      isOwnedByMe: () => false,
+      getTag: () => 'B-2026-0005',
+      getDescription: () => 'Mã buổi: B-2026-0005\n',
+    };
+    const ownedEv = {
+      getId: () => 'ev-owned-1',
+      isOwnedByMe: () => true,
+      getTag: () => 'B-2026-0005',
+      getDescription: () => 'Mã buổi: B-2026-0005\n',
+    };
+    const fakeCal = {
+      getEventById: (id: string) => (id === 'ev-guest-1' ? guestEv : null),
+      getEvents: () => [guestEv, ownedEv],
+    };
+    const matches = ctx.findEventsForSession_(fakeCal, {
+      session_id: 'B-2026-0005',
+      ngay: '2026-11-25',
+      calendar_event_id: 'ev-guest-1',
+    });
+    expect(matches.map((e: any) => e.getId())).toEqual(['ev-owned-1']);
+  });
 });

@@ -22,20 +22,30 @@ function pickPrimaryEmail_(user) {
   return String(user.email_ca_nhan || '').trim().toLowerCase();
 }
 
-/** Tìm event duy nhất của buổi: theo calendar_event_id, sau đó theo tag cecics_session_id trong ngày. */
+/** Chỉ nhận event do chính tài khoản cecics@pnt.edu.vn tạo (tránh đụng event khách mời từ tài khoản khác). */
+function isOwnedEvent_(ev) {
+  if (!ev) return false;
+  if (typeof ev.isOwnedByMe === 'function') {
+    try { return !!ev.isOwnedByMe(); } catch (e) { return false; }
+  }
+  return true;
+}
+
+/** Tìm event duy nhất của buổi do cecics@ sở hữu: theo calendar_event_id, sau đó theo tag cecics_session_id trong ngày. */
 function findEventsForSession_(cal, s) {
   var found = [];
   var seen = {};
   if (s.calendar_event_id) {
     try {
       var byId = cal.getEventById(s.calendar_event_id);
-      if (byId) { found.push(byId); seen[byId.getId()] = true; }
+      if (byId && isOwnedEvent_(byId)) { found.push(byId); seen[byId.getId()] = true; }
     } catch (e) {}
   }
   var dayEvents = cal.getEvents(parseVnDateTime_(s.ngay, '00:00'), parseVnDateTime_(s.ngay, '23:59'));
   for (var i = 0; i < dayEvents.length; i++) {
     var e = dayEvents[i];
     if (seen[e.getId()]) continue;
+    if (!isOwnedEvent_(e)) continue;
     var tag = e.getTag(CECICS_SESSION_TAG);
     var desc = tag ? '' : String(e.getDescription() || '');
     if (tag === s.session_id || (!tag && desc.indexOf('Mã buổi: ' + s.session_id + '\n') !== -1)) {
@@ -176,10 +186,12 @@ function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
         try { matches[m].deleteEvent(); } catch (e) {}
       }
       if (ev) {
-        ev.setTitle(title);
-        ev.setTime(start, end);
-        ev.setLocation(location);
-        ev.setDescription(desc);
+        if (ev.getTitle() !== title) ev.setTitle(title);
+        if (ev.getStartTime().getTime() !== start.getTime() || ev.getEndTime().getTime() !== end.getTime()) {
+          ev.setTime(start, end);
+        }
+        if ((ev.getLocation() || '') !== location) ev.setLocation(location);
+        if ((ev.getDescription() || '') !== desc) ev.setDescription(desc);
 
         // Đồng bộ danh sách khách mà KHÔNG gửi email mời
         var existingGuests = ev.getGuestList();
@@ -205,11 +217,14 @@ function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
           guests: guestsString,
           sendInvites: false, // TUYỆT ĐỐI KHÔNG GỬI EMAIL MỜI
         });
+        if (calendarSyncList.length > 5 && typeof Utilities !== 'undefined' && Utilities.sleep) {
+          Utilities.sleep(450);
+        }
       }
-      ev.setTag(CECICS_SESSION_TAG, s.session_id);
-      ev.setGuestsCanModify(false);
-      ev.setGuestsCanInviteOthers(false);
-      ev.setGuestsCanSeeGuests(true);
+      if (!ev.getTag || ev.getTag(CECICS_SESSION_TAG) !== s.session_id) ev.setTag(CECICS_SESSION_TAG, s.session_id);
+      if (!ev.guestsCanModify || ev.guestsCanModify()) ev.setGuestsCanModify(false);
+      if (!ev.guestsCanInviteOthers || ev.guestsCanInviteOthers()) ev.setGuestsCanInviteOthers(false);
+      if (!ev.guestsCanSeeGuests || !ev.guestsCanSeeGuests()) ev.setGuestsCanSeeGuests(true);
       if (s.calendar_event_id !== ev.getId()) {
         store.update('Sessions', s.session_id, { calendar_event_id: ev.getId() });
       }
