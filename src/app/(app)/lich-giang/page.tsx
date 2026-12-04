@@ -22,6 +22,7 @@ import {
   todayVnYmd,
 } from '@/core/time';
 import { parseRoomIds } from '@/core/conflict';
+import { getClassCalendarColor, getSessionCalendarColor } from '@/core/calendar-colors';
 import { parseSimSessions, resolveSessionRoom, simSessionLabel } from '@/core/sim-sessions';
 import { ROLES, SESSION_PROGRAMS, SESSION_TYPES, type SessionRecord, type UserRecord } from '@/core/types';
 import { useApp } from '@/components/AppProvider';
@@ -60,6 +61,7 @@ export default function SchedulePage() {
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [sessionTab, setSessionTab] = useState<'UPCOMING' | 'PAST'>('UPCOMING');
   const [onlyMine, setOnlyMine] = useState(false);
+  const [colorMode, setColorMode] = useState<'class' | 'type'>('class');
   const [modalOpen, setModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [emailSyncOpen, setEmailSyncOpen] = useState(false);
@@ -287,13 +289,15 @@ export default function SchedulePage() {
         const mainTitle = s.bai_giang ? `${s.bai_giang} (${s.hoc_phan})` : s.hoc_phan;
         const title = `${badgePrefix}${classPrefix}${mainTitle} · GV: ${gvName}${roomLabel}`;
 
+        const color = getSessionCalendarColor(s, colorMode);
+
         return {
           id: s.session_id,
           title,
           start: `${s.ngay}T${s.gio_bd}:00`,
           end: `${s.ngay}T${s.gio_kt}:00`,
-          backgroundColor: isExam ? '#7c3aed' : isMeeting ? '#2563eb' : missingRoom ? '#d97706' : '#0f766e',
-          borderColor: isExam ? '#6d28d9' : isMeeting ? '#1d4ed8' : missingRoom ? '#b45309' : '#115e59',
+          backgroundColor: color.bg,
+          borderColor: color.border,
           editable: canEdit,
           extendedProps: { session: s, gvName },
         };
@@ -303,8 +307,16 @@ export default function SchedulePage() {
         editable: false,
       })),
     ],
-    [visibleSessions, simEvents, roomMap, userMap, canEdit]
+    [visibleSessions, simEvents, roomMap, userMap, canEdit, colorMode]
   );
+
+  const legendClasses = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of visibleSessions) {
+      if (s.lop && s.lop.trim()) set.add(s.lop.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [visibleSessions]);
 
   const todayStr = todayVnYmd();
   const upcomingSessions = useMemo(() => {
@@ -710,20 +722,82 @@ export default function SchedulePage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-teal-700" /> Giảng dạy (đã có phòng)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-amber-600" /> Chưa gán phòng
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-violet-600" /> Coi thi
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-blue-600" /> Họp đơn vị / CECICS
-          </span>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 shadow-2xs" role="group" aria-label="Chế độ tô màu sự kiện">
+            <button
+              type="button"
+              onClick={() => setColorMode('class')}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                colorMode === 'class' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              🎨 Màu theo lớp
+            </button>
+            <button
+              type="button"
+              onClick={() => setColorMode('type')}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                colorMode === 'type' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              🏷️ Màu theo loại
+            </button>
+          </div>
+
+          {colorMode === 'class' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {legendClasses.length > 0 ? (
+                legendClasses.map((cls) => {
+                  const c = getClassCalendarColor(cls);
+                  const active = classFilter === cls;
+                  return (
+                    <button
+                      key={cls}
+                      type="button"
+                      onClick={() => setClassFilter(active ? 'ALL' : cls)}
+                      title={active ? 'Bấm để bỏ lọc lớp này' : `Bấm để lọc riêng lớp ${cls}`}
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900 font-semibold'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: c?.bg || '#0f766e' }}
+                      />
+                      <span>{cls}</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <span className="text-slate-400 italic">Chưa có lớp nào trong bộ lọc hiện tại</span>
+              )}
+              <span className="text-slate-300">|</span>
+              <span className="inline-flex items-center gap-1 text-slate-500">
+                <span className="h-2.5 w-2.5 rounded bg-blue-600" /> Họp (không lớp)
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-500">
+                <span className="h-2.5 w-2.5 rounded bg-violet-600" /> Coi thi (không lớp)
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded bg-teal-700" /> Giảng dạy (đã có phòng)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded bg-amber-600" /> Chưa gán phòng
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded bg-violet-600" /> Coi thi
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded bg-blue-600" /> Họp đơn vị / CECICS
+              </span>
+            </div>
+          )}
         </div>
         {canEdit && (
           <div className="inline-flex items-center gap-1.5 text-xs text-teal-800 bg-teal-50 px-2.5 py-1 rounded-md border border-teal-200">

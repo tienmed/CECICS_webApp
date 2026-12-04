@@ -97,4 +97,35 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
     });
     expect(matches.map((e: any) => e.getId())).toEqual(['ev-owned-1']);
   });
+
+  it('màu sự kiện theo lớp nhất quán 100% giữa WebApp (src/core) và GAS (calendar.js)', async () => {
+    const {
+      CLASS_CALENDAR_PALETTE,
+      getClassCalendarColor,
+      getSessionCalendarColor,
+      getSessionGoogleColorId,
+    } = await import('../src/core/calendar-colors');
+
+    expect(CLASS_CALENDAR_PALETTE).toHaveLength(11);
+
+    const sampleClasses = ['Y2023A', 'Y2023B', 'RHM2024', 'ĐD2025A', 'YK2022C'];
+    for (const lop of sampleClasses) {
+      const webColor = getClassCalendarColor(lop);
+      expect(webColor).not.toBeNull();
+      expect(getClassCalendarColor(`  ${lop.toLowerCase()}  `)).toEqual(webColor);
+      expect(ctx.resolveSessionColorId_({ lop, loai: 'Giảng dạy', room_id: 'P1' })).toBe(
+        getSessionGoogleColorId({ lop, loai: 'Giảng dạy', room_id: 'P1' })
+      );
+    }
+
+    // Fallback khi không có lớp
+    expect(getSessionGoogleColorId({ lop: '', loai: 'Coi thi', room_id: 'P1' })).toBe('3');
+    expect(ctx.resolveSessionColorId_({ lop: '', loai: 'Coi thi', room_id: 'P1' })).toBe('3');
+    expect(getSessionGoogleColorId({ lop: '', loai: 'Họp', room_id: 'P1' })).toBe('9');
+    expect(ctx.resolveSessionColorId_({ lop: '', loai: 'Họp', room_id: 'P1' })).toBe('9');
+
+    // Chế độ 'type' vẫn giữ màu loại/trạng thái phòng
+    expect(getSessionCalendarColor({ lop: 'Y2023A', loai: 'Coi thi', room_id: 'P1' }, 'type').bg).toBe('#7c3aed');
+    expect(getSessionCalendarColor({ lop: 'Y2023A', loai: 'Giảng dạy', room_id: '' }, 'type').bg).toBe('#d97706');
+  });
 });

@@ -4,6 +4,30 @@
  */
 var CECICS_ORGANIZER = 'cecics@pnt.edu.vn';
 var CECICS_SESSION_TAG = 'cecics_session_id';
+var CECICS_CLASS_GOOGLE_COLORS_ = ['7', '2', '3', '6', '9', '4', '10', '1', '5', '11', '8'];
+
+/**
+ * Chọn Google Calendar EventColor ID ('1'..'11') ổn định theo tên lớp.
+ * Ưu tiên dùng chung CECICS_CORE.getSessionGoogleColorId (bundle từ src/core/calendar-colors.ts).
+ */
+function resolveSessionColorId_(session) {
+  if (typeof CECICS_CORE !== 'undefined' && CECICS_CORE && typeof CECICS_CORE.getSessionGoogleColorId === 'function') {
+    return String(CECICS_CORE.getSessionGoogleColorId(session));
+  }
+  var key = String((session && session.lop) || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (key) {
+    var h = 2166136261;
+    for (var i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return CECICS_CLASS_GOOGLE_COLORS_[(h >>> 0) % CECICS_CLASS_GOOGLE_COLORS_.length];
+  }
+  if (session && session.loai === 'Coi thi') return '3';
+  if (session && session.loai === 'Họp') return '9';
+  if (!String((session && session.room_id) || '').trim()) return '6';
+  return '2';
+}
 
 /** Organizer duy nhất: script BẮT BUỘC chạy dưới cecics@pnt.edu.vn. */
 function getCenterCalendar_() {
@@ -222,6 +246,13 @@ function applyCalendarEffectsLocked_(store, cal, calendarSyncList) {
         }
       }
       if (!ev.getTag || ev.getTag(CECICS_SESSION_TAG) !== s.session_id) ev.setTag(CECICS_SESSION_TAG, s.session_id);
+      var colorId = resolveSessionColorId_(s);
+      if (colorId && typeof ev.setColor === 'function') {
+        var currentColor = typeof ev.getColor === 'function' ? String(ev.getColor() || '') : '';
+        if (currentColor !== colorId) {
+          try { ev.setColor(colorId); } catch (e) {}
+        }
+      }
       if (!ev.guestsCanModify || ev.guestsCanModify()) ev.setGuestsCanModify(false);
       if (!ev.guestsCanInviteOthers || ev.guestsCanInviteOthers()) ev.setGuestsCanInviteOthers(false);
       if (!ev.guestsCanSeeGuests || !ev.guestsCanSeeGuests()) ev.setGuestsCanSeeGuests(true);
