@@ -78,7 +78,13 @@ export async function readAllFromSheets(bypassCache = false): Promise<DatabaseSn
 
   const ranges = activeTables.map((name) => {
     const colCount = columnsOf(name).length;
-    const endCol = String.fromCharCode(64 + Math.min(26, colCount));
+    let n = colCount;
+    let endCol = '';
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      endCol = String.fromCharCode(65 + rem) + endCol;
+      n = Math.floor((n - 1) / 26);
+    }
     return `ranges=${encodeURIComponent(`${name}!A2:${endCol}`)}`;
   }).join('&');
 
