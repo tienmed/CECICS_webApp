@@ -1675,12 +1675,25 @@ export function executeAction(
       const existing = db.Equipment.find((e) => e.equipment_id === equipment_id);
       if (!existing) throw new DomainError('NOT_FOUND', `Không tìm thấy thiết bị ${equipment_id}.`);
 
+      const nextCampusId = String(payload.campus_id || existing.campus_id || 'HH').trim();
+      const campusChanged = nextCampusId !== existing.campus_id;
+      const moveNoteParts: string[] = [];
+      if (campusChanged) {
+        moveNoteParts.push(`Chuyển khu ${existing.campus_id} → ${nextCampusId}`);
+      }
+      moveNoteParts.push(`Di chuyển tới ${vi_tri_moi}`);
+      if (payload.ly_do_di_chuyen) {
+        moveNoteParts.push(String(payload.ly_do_di_chuyen));
+      }
+
       const updated = store.update('Equipment', equipment_id, {
+        campus_id: nextCampusId,
         vi_tri_hien_tai: vi_tri_moi,
         vi_tri: payload.set_as_default_location ? vi_tri_moi : existing.vi_tri,
-        ghi_chu: payload.ly_do_di_chuyen
-          ? `${existing.ghi_chu ? existing.ghi_chu + ' | ' : ''}[${todayVnYmd(now)}] Di chuyển tới ${vi_tri_moi}: ${payload.ly_do_di_chuyen}`
-          : existing.ghi_chu,
+        ghi_chu:
+          campusChanged || payload.ly_do_di_chuyen
+            ? `${existing.ghi_chu ? existing.ghi_chu + ' | ' : ''}[${todayVnYmd(now)}] ${moveNoteParts.join(': ')}`
+            : existing.ghi_chu,
       });
 
       recordAudit(store, actor, 'UPDATE_EQUIPMENT_LOCATION', 'Equipment', equipment_id, existing, updated, now);

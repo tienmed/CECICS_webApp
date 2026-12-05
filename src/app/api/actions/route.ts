@@ -20,6 +20,8 @@ const ALLOWED_ACTIONS: ActionName[] = [
   'approveLateSimClass',
   'updateEquipment',
   'createEquipment',
+  'updateEquipmentLocation',
+  'recordEquipmentMaintenance',
   'reportIncident',
   'assessIncident',
   'confirmIncidentImpact',

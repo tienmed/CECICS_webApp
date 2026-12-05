@@ -45,6 +45,7 @@ export default function EquipmentPage() {
 
   const [locationMoveTarget, setLocationMoveTarget] = useState<EquipmentRecord | null>(null);
   const [locationMoveForm, setLocationMoveForm] = useState({
+    campus_id: 'HH',
     vi_tri_moi: '',
     ly_do_di_chuyen: '',
     set_as_default_location: false,
@@ -289,6 +290,7 @@ export default function EquipmentPage() {
   function handleOpenLocationMove(eq: EquipmentRecord) {
     setLocationMoveTarget(eq);
     setLocationMoveForm({
+      campus_id: eq.campus_id || 'HH',
       vi_tri_moi: eq.vi_tri_hien_tai || eq.vi_tri || '',
       ly_do_di_chuyen: '',
       set_as_default_location: false,
@@ -1491,8 +1493,31 @@ export default function EquipmentPage() {
         <form onSubmit={handleSaveLocationMove} className="space-y-4">
           <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900">
             <div>Mã TB: <strong>{locationMoveTarget?.equipment_id}</strong></div>
+            <div>Cơ sở / Khu hiện tại: <strong>{locationMoveTarget?.campus_id === 'TN' ? 'Trụ sở chính — Tân Nhựt (TN)' : 'Cơ sở A — Hòa Hưng (HH)'}</strong></div>
             <div>Vị trí gốc ban đầu: <strong>{locationMoveTarget?.vi_tri}</strong></div>
             <div>Vị trí hiện thời: <strong>{locationMoveTarget?.vi_tri_hien_tai || locationMoveTarget?.vi_tri}</strong></div>
+          </div>
+
+          <div>
+            <label className={labelCls}>Cơ sở / Khu vực chuyển đến *</label>
+            <select
+              required
+              value={locationMoveForm.campus_id}
+              onChange={(e) => setLocationMoveForm({ ...locationMoveForm, campus_id: e.target.value })}
+              className={inputCls}
+            >
+              {(db?.Campuses && db.Campuses.length > 0
+                ? db.Campuses
+                : [
+                    { campus_id: 'HH', ten: 'Cơ sở A — Hòa Hưng' },
+                    { campus_id: 'TN', ten: 'Trụ sở chính — Tân Nhựt' },
+                  ]
+              ).map((c) => (
+                <option key={c.campus_id} value={c.campus_id}>
+                  {c.ten} ({c.campus_id})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
