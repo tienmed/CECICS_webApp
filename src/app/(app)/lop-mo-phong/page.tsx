@@ -1863,7 +1863,18 @@ export default function SimClassesPage() {
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
               <strong>{confirmTarget.noi_dung}</strong> · {formatVnDate(confirmTarget.ngay)} ({confirmTarget.gio_bd}–{confirmTarget.gio_kt})
               <div className="mt-1">
-                Phòng xếp: <strong>{confirmTarget.room_id || 'Chưa gán'}</strong> · KTV: {userMap.get(confirmTarget.ktv_phu_trach)?.ho_ten || 'Kỹ thuật CECICS'}
+                Phòng xếp:{' '}
+                <strong>
+                  {parseRoomIds(confirmTarget.room_id).length > 0
+                    ? parseRoomIds(confirmTarget.room_id)
+                        .map((id) => {
+                          const r = roomMap.get(id);
+                          return r ? `${r.ten} (${id})` : id;
+                        })
+                        .join(' + ')
+                    : 'Chưa gán'}
+                </strong>{' '}
+                · KTV: {userMap.get(confirmTarget.ktv_phu_trach)?.ho_ten || 'Kỹ thuật CECICS'}
               </div>
             </div>
 
