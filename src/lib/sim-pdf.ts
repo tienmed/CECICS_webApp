@@ -624,7 +624,7 @@ export function generateSimClassEOfficeHtml(params: {
           <strong>DUYỆT CỦA TRUNG TÂM CECICS</strong><br/>
           <em>(Phê duyệt kỹ thuật & phòng trạm)</em>
           <div class="sign-space"></div>
-          <strong>${leaderName}</strong>
+          <strong>&nbsp;</strong>
         </td>
       </tr>
     </table>
