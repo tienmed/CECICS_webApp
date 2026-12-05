@@ -446,7 +446,9 @@ export async function convertFileToMarkdownWithMarkItDown(buffer: Buffer, filena
   fs.writeFileSync(tmpFile, buffer);
 
   try {
-    const cmdPath = 'C:\\Users\\bstie\\.gemini\\scripts\\markitdown.cmd';
+    const cmdPath =
+      process.env.MARKITDOWN_CMD ||
+      path.join(os.homedir(), '.gemini', 'scripts', 'markitdown.cmd');
     if (fs.existsSync(cmdPath)) {
       const { stdout } = await execFileAsync('cmd.exe', ['/c', cmdPath, tmpFile], {
         maxBuffer: 15 * 1024 * 1024,

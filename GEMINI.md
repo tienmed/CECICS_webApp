@@ -15,19 +15,19 @@ Hệ thống Vận hành Số hóa Trung tâm Kỹ năng & Sáng tạo Mô phỏ
 - **Tránh trùng lặp / Xung đột phòng**: Luôn kiểm tra giao thoa khoảng thời gian `(startA < endB && endA > startB)` và trạng thái bảo trì của phòng/thiết bị trước khi phê duyệt.
 
 ## 3. Quy Tắc Tối Ưu Hóa Prompt & Kết Nối AI (Qwen & Gemma)
-- **Tối ưu Token**: Đọc và tuân thủ tuyệt đối [docs/PROMPT_OPTIMIZATION_RULES.md](file:///e:/CECICS_webApp/docs/PROMPT_OPTIMIZATION_RULES.md).
+- **Tối ưu Token**: Đọc và tuân thủ tuyệt đối [docs/PROMPT_OPTIMIZATION_RULES.md](docs/PROMPT_OPTIMIZATION_RULES.md).
 - **Trích xuất Subgraph**: Sử dụng `python scripts/graphify_rag.py subgraph` để trích xuất Adjacency List với ngân sách token <= 1200 tokens trước khi đưa vào LLM.
 - **Điều phối Model**:
   - Dùng **Gemma 4** (`scripts/llm_client.py --model gemma`) cho phân tích ngữ nghĩa, tóm tắt specs, gán nhãn community.
   - Dùng **Qwen 2.5** (`scripts/llm_client.py --model qwen`) cho sinh mã TypeScript/React, debug AST nodes.
 
 ## 4. Skills Dự Án Tích Hợp
-- [`.agent/skills/cecics-core-workflows/SKILL.md`](file:///e:/CECICS_webApp/.agent/skills/cecics-core-workflows/SKILL.md): Quy chuẩn và hướng dẫn thực thi 4 luồng nghiệp vụ cốt lõi: Hành chính, Kỹ thuật & Vật tư mô phỏng, Đào tạo (CME/Sinh viên), và Nghiên cứu Khoa học.
-- [`.agent/skills/graphify-rag/SKILL.md`](file:///e:/CECICS_webApp/.agent/skills/graphify-rag/SKILL.md): Token budget, AST extraction, Qwen/Gemma routing.
-- [`.agent/skills/microsoft-token-economizer/SKILL.md`](file:///e:/CECICS_webApp/.agent/skills/microsoft-token-economizer/SKILL.md): Microsoft Research TokenEconomizer (Micro-skills, Tool Pruning, Loop Guard).
-- [`.agent/skills/cecics-doc-converter/SKILL.md`](file:///e:/CECICS_webApp/.agent/skills/cecics-doc-converter/SKILL.md): Chuẩn hóa tài liệu Word/Excel/PDF sang Markdown phục vụ RAG bằng Microsoft MarkItDown.
-- [`.agent/skills/nextjs-react-guidance/SKILL.md`](file:///e:/CECICS_webApp/.agent/skills/nextjs-react-guidance/SKILL.md): React 19 & Next.js 15 App Router best practices, loại bỏ hydration mismatch.
-- [`.agent/skills/cecics-auth-cookies/SKILL.md`](file:///e:/CECICS_webApp/.agent/skills/cecics-auth-cookies/SKILL.md): Auth.js v5 cookie debugging, Google OAuth & Demo Login.
+- [`.agent/skills/cecics-core-workflows/SKILL.md`](.agent/skills/cecics-core-workflows/SKILL.md): Quy chuẩn và hướng dẫn thực thi 4 luồng nghiệp vụ cốt lõi: Hành chính, Kỹ thuật & Vật tư mô phỏng, Đào tạo (CME/Sinh viên), và Nghiên cứu Khoa học.
+- [`.agent/skills/graphify-rag/SKILL.md`](.agent/skills/graphify-rag/SKILL.md): Token budget, AST extraction, Qwen/Gemma routing.
+- [`.agent/skills/microsoft-token-economizer/SKILL.md`](.agent/skills/microsoft-token-economizer/SKILL.md): Microsoft Research TokenEconomizer (Micro-skills, Tool Pruning, Loop Guard).
+- [`.agent/skills/cecics-doc-converter/SKILL.md`](.agent/skills/cecics-doc-converter/SKILL.md): Chuẩn hóa tài liệu Word/Excel/PDF sang Markdown phục vụ RAG bằng Microsoft MarkItDown.
+- [`.agent/skills/nextjs-react-guidance/SKILL.md`](.agent/skills/nextjs-react-guidance/SKILL.md): React 19 & Next.js 15 App Router best practices, loại bỏ hydration mismatch.
+- [`.agent/skills/cecics-auth-cookies/SKILL.md`](.agent/skills/cecics-auth-cookies/SKILL.md): Auth.js v5 cookie debugging, Google OAuth & Demo Login.
 
 ## 5. Quy Chuẩn Vận Hành Nghiệp Vụ Lâm Sàng Nâng Cao
 - **Chỉ Sử Dụng Duy Nhất Email `cecics@pnt.edu.vn` để Gửi Thư ([P0-CECICS-EMAIL-SENDER-INVARIANT])**:

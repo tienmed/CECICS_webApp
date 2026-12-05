@@ -25,14 +25,14 @@ TokenEconomizer là hệ thống kiểm soát chi phí token theo cơ chế "Bla
 
 ```powershell
 # 1. Kiểm tra trạng thái TokenEconomizer của dự án CECICS WebApp
-C:\Users\bstie\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity status
+%USERPROFILE%\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity status
 
 # 2. Kiểm tra sức khỏe hệ thống (Doctor diagnostics)
-C:\Users\bstie\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity doctor
+%USERPROFILE%\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity doctor
 
 # 3. Cấu hình chế độ Micro-skills (Bật ghi nhớ facts)
-C:\Users\bstie\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity config set microskills=envfacts
+%USERPROFILE%\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity config set microskills=envfacts
 
 # 4. Xem giải thích và thống kê token tiết kiệm được
-C:\Users\bstie\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity explain
+%USERPROFILE%\.gemini\config\plugins\tokeneconomizer\scripts\te.cmd --host antigravity explain
 ```
