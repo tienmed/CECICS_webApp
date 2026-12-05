@@ -301,11 +301,26 @@ export default function EquipmentPage() {
     e.preventDefault();
     if (!locationMoveTarget) return;
 
+    const campusChanged = locationMoveForm.campus_id && locationMoveForm.campus_id !== locationMoveTarget.campus_id;
+    const noteSuffix = [
+      campusChanged ? `Chuyển khu ${locationMoveTarget.campus_id} → ${locationMoveForm.campus_id}` : '',
+      `Di chuyển tới ${locationMoveForm.vi_tri_moi}`,
+      locationMoveForm.ly_do_di_chuyen || '',
+    ]
+      .filter(Boolean)
+      .join(': ');
+
     const res = await execute(
-      'updateEquipmentLocation',
+      'updateEquipment',
       {
         equipment_id: locationMoveTarget.equipment_id,
-        ...locationMoveForm,
+        campus_id: locationMoveForm.campus_id || locationMoveTarget.campus_id,
+        vi_tri_hien_tai: locationMoveForm.vi_tri_moi,
+        vi_tri: locationMoveForm.set_as_default_location ? locationMoveForm.vi_tri_moi : locationMoveTarget.vi_tri,
+        ghi_chu:
+          campusChanged || locationMoveForm.ly_do_di_chuyen
+            ? `${locationMoveTarget.ghi_chu ? locationMoveTarget.ghi_chu + ' | ' : ''}${noteSuffix}`
+            : locationMoveTarget.ghi_chu,
       },
       `Đã cập nhật vị trí thiết bị ${locationMoveTarget.equipment_id}.`
     );
