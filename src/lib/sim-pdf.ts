@@ -436,13 +436,13 @@ export function generateSimClassEOfficeHtml(params: {
           <strong>TRƯỞNG BỘ MÔN</strong><br/>
           <em>(Ký, ghi rõ họ tên)</em>
           <div class="sign-space"></div>
-          <strong>${headTitle}</strong>
+          <strong>&nbsp;</strong>
         </td>
         <td>
           <strong>TRƯỞNG TRUNG TÂM CECICS</strong><br/>
           <em>(Ký duyệt trên hệ thống E-Office)</em>
           <div class="sign-space"></div>
-          <strong>${leaderName}</strong>
+          <strong>&nbsp;</strong>
         </td>
       </tr>
     </table>
@@ -528,7 +528,7 @@ export function generateSimClassEOfficeHtml(params: {
           <strong>TRƯỞNG BỘ MÔN</strong><br/>
           <em>(Ký, đóng dấu hoặc ký số E-Office)</em>
           <div class="sign-space"></div>
-          <strong>${headTitle}</strong>
+          <strong>&nbsp;</strong>
         </td>
       </tr>
     </table>
