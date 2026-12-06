@@ -29,3 +29,15 @@
   - Đồng bộ hoạt động thực tế từ Google Sheets cần đủ: `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`.
   - Gửi email từ `cecics@pnt.edu.vn` cần đủ: `SMTP_USER`, `SMTP_PASS`.
   - Luôn ưu tiên chạy `--dry-run` kiểm tra trước khi phát hành thật tới 18 CBNV chính thức CECICS.
+
+## 4. Quy Chuẩn Lịch Tự Động Đa Máy (Single Scheduler & Chống Gửi Trùng)
+- **Nguyên tắc 1 máy chính duy nhất (Single Scheduler Source of Truth):**
+  - Toàn bộ 4 tác vụ gửi email định kỳ (`CECICS_EOffice_DailyReport` 07:00 hằng ngày, `CECICS_EmailSchedule_Crawl_T567` 17:00 T5–T7, `CECICS_SimulationDigest_Weekly` 08:00 T7, `CECICS_EmailSchedule_Preview_Sun` 08:00 CN) chỉ được bật trên **duy nhất 1 máy local chính** qua Windows Task Scheduler.
+  - Bắt buộc tắt/xóa trên `cron-job.org` và vô hiệu hóa trên các máy Windows khác dùng chung OneDrive để triệt tiêu nguy cơ gửi trùng email từ `cecics@pnt.edu.vn`.
+  - Google Apps Script triggers (`triggerSyncRsvp`, `triggerDailyChecks` trong `apps-script/src/triggers.js`) chạy độc lập, không trùng lặp với 4 tác vụ này.
+- **Chuẩn cấu hình chạy ngầm khi khóa/tắt màn hình (Windows Task Scheduler):**
+  - Bọc gọi file `.bat` qua `wscript.exe //B //NoLogo "%LOCALAPPDATA%\CECICS_Tasks\run_hidden.vbs"` (0 chớp cửa sổ console).
+  - Dùng `LogonType Interactive` (giữ Windows DPAPI cho cookie phiên Playwright E-Office), bật `WakeToRun`, `StartWhenAvailable`, `MultipleInstances IgnoreNew`, và bật AC Wake Timers (`powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1`).
+- **Xử lý lỗi `ProcessSingleton / lockfile (0x20)` của E-Office Playwright:**
+  - Nguyên nhân thường do mở 2 phiên `login_eoffice_session.bat` sát nhau hoặc tiến trình Chromium trước đang flush thư mục `%LOCALAPPDATA%\cecics-eoffice-session`.
+  - Trước khi đăng nhập lại, kiểm tra không còn tiến trình giữ khóa và chạy kiểm chứng `python scripts/eoffice_daily_report.py --dry-run --hours=168 --no-local-ai` để xác nhận phiên đã hợp lệ.
