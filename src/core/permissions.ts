@@ -91,7 +91,8 @@ export type PermissionAction =
   | 'resolve_escalation'
   | 'manage_master_data'
   | 'manage_rooms'
-  | 'view_hours_report';
+  | 'view_hours_report'
+  | 'access_admin_eoffice';
 
 export function canPerform(user: UserRecord | null | undefined, action: PermissionAction): boolean {
   if (!user || !user.kich_hoat) return false;
@@ -143,9 +144,27 @@ export function canPerform(user: UserRecord | null | undefined, action: Permissi
       );
     case 'view_hours_report':
       return hasAnyRole(user, [ROLES.LANH_DAO, ROLES.TRUONG_DON_VI, ROLES.HANH_CHINH, ROLES.DAO_TAO, ROLES.GIANG_VIEN]);
+    case 'access_admin_eoffice':
+      return canAccessAdminEoffice(user);
     default:
       return false;
   }
+}
+
+/**
+ * Kiểm tra quyền truy cập phân hệ Hành chính & Theo dõi Phiếu E-Office (/hanh-chinh):
+ * Chỉ cấp cho tài khoản đang kích hoạt thuộc Quản trị (ADMIN), Ban Lãnh đạo (LANH_DAO / BAN_LANH_DAO)
+ * hoặc Khối Hành chính (HANH_CHINH).
+ */
+export function canAccessAdminEoffice(user: UserRecord | null | undefined): boolean {
+  if (!user || !user.kich_hoat) return false;
+  return (
+    isAdmin(user) ||
+    hasRole(user, ROLES.LANH_DAO) ||
+    user.don_vi === UNITS.BAN_LANH_DAO ||
+    hasRole(user, ROLES.HANH_CHINH) ||
+    user.don_vi === UNITS.HANH_CHINH
+  );
 }
 
 /**

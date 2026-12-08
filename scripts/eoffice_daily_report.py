@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import email.utils
+import hashlib
 import html
 import imaplib
 import json
@@ -37,6 +38,9 @@ import smtplib
 import sys
 import tempfile
 import time
+import unicodedata
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.header import Header
@@ -141,6 +145,16 @@ class PdfAttachmentSummary:
 
 
 @dataclasses.dataclass
+class EOfficeHistoryEvent:
+    timestamp_raw: str
+    timestamp_dt: Optional[datetime]
+    actor_name: str
+    recipients: str = ""
+    action_label: str = ""
+    content: str = ""
+
+
+@dataclasses.dataclass
 class EOfficeNotification:
     row_id: str
     subject: str
@@ -157,6 +171,613 @@ class EOfficeNotification:
     issued_date: str = ""
     group_key: str = "cong_viec_khac"
     pdfs: List[PdfAttachmentSummary] = dataclasses.field(default_factory=list)
+    history_events: List[EOfficeHistoryEvent] = dataclasses.field(default_factory=list)
+
+
+EOFFICE_STANDARD_TAGS: Tuple[str, ...] = (
+    "Đề xuất & Mua sắm",
+    "CSVC & Thiết bị",
+    "Đào tạo & CME",
+    "Nhân sự & Nghỉ phép",
+    "NCKH & Hội nghị",
+    "Hành chính khác",
+)
+
+_TITLE_PREFIX_RE = re.compile(
+    r"^(?:pgs|gs|ts|ths|bs|cki|ckii|ck1|ck2|đd|dd|cn|ktv|ds|ks|cv|ông|bà|cô|thầy)(?:\.|\s+)+",
+    re.IGNORECASE,
+)
+
+
+def load_cecics_official_staff(repo_root: Path = REPO_ROOT) -> List[Dict[str, Any]]:
+    """Nạp danh sách 18 nhân sự cơ hữu CECICS từ data/cecics_official_staff.json."""
+    staff_path = repo_root / "data" / "cecics_official_staff.json"
+    if not staff_path.is_file():
+        return []
+    try:
+        data = json.loads(staff_path.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict)]
+    except (OSError, json.JSONDecodeError) as err:
+        print(f"[WARN] Không đọc được danh sách nhân sự CECICS ({staff_path}): {err}")
+    return []
+
+
+def normalize_person_name(name: str) -> str:
+    """Chuẩn hóa họ tên: bỏ học hàm/học vị (TS., BS., ThS., ĐD., CN., PGS., GS., KTV.), thu gọn khoảng trắng."""
+    if not name:
+        return ""
+    text = unicodedata.normalize("NFC", str(name)).strip()
+    # Bỏ chú thích đơn vị trong ngoặc cuối chuỗi, ví dụ "(CECICS)"
+    text = re.sub(r"\([^)]*\)\s*$", "", text).strip()
+    # Bỏ các học hàm/học vị lặp đầu chuỗi (ví dụ "PGS.TS.BS.", "ThS.ĐD.")
+    while True:
+        cleaned = _TITLE_PREFIX_RE.sub("", text).strip()
+        if cleaned == text:
+            break
+        text = cleaned
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    return text
+
+
+def match_cecics_staff(name: str, staff_list: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """So khớp tên/email với danh sách 18 nhân sự cơ hữu CECICS."""
+    if not name or not staff_list:
+        return None
+    raw_lower = str(name).strip().lower()
+    norm_input = normalize_person_name(name)
+    if len(norm_input) < 4 and "@" not in raw_lower:
+        return None
+
+    for staff in staff_list:
+        staff_email = str(staff.get("email", "")).strip().lower()
+        if staff_email and staff_email in raw_lower:
+            return staff
+
+        staff_name_norm = normalize_person_name(str(staff.get("ho_ten", "")))
+        if not staff_name_norm:
+            continue
+        if norm_input == staff_name_norm:
+            return staff
+        if staff_name_norm in norm_input:
+            return staff
+        if len(norm_input.split()) >= 3 and norm_input in staff_name_norm:
+            return staff
+    return None
+
+
+def normalize_thread_key(subject: str, doc_number: str = "") -> str:
+    """Tạo khóa gom nhóm ổn định ưu tiên theo số văn bản, fallback trích yếu chuẩn hóa."""
+    doc_clean = re.sub(r"\s+", " ", str(doc_number or "").strip())
+    if doc_clean and doc_clean.lower() not in ("-", "—", "n/a", "không có", "chưa có"):
+        return f"doc:{doc_clean.upper()}"
+    subj = unicodedata.normalize("NFC", str(subject or "")).strip()
+    subj = re.sub(r"^(?:(?:re|fwd|fw)\s*:\s*)+", "", subj, flags=re.IGNORECASE).strip()
+    subj = re.sub(r"\s+", " ", subj).lower()
+    return f"subj:{subj}"
+
+
+def build_proposal_id(thread_key: str) -> str:
+    """Sinh proposal_id ổn định theo sha1 prefix của thread_key."""
+    digest = hashlib.sha1(str(thread_key).encode("utf-8")).hexdigest()[:12]
+    return f"eo-{digest}"
+
+
+def build_event_id(ts_iso: str, actor: str, content: str, detail_url: str = "") -> str:
+    """Sinh event_id deterministic chống trùng lặp giữa các đợt cào."""
+    xuly_match = re.search(r"xuLyId=([^&]+)", str(detail_url or ""), re.IGNORECASE)
+    xuly_id = xuly_match.group(1).strip() if xuly_match else ""
+    norm_actor = normalize_person_name(actor)
+    norm_content = re.sub(r"\s+", " ", str(content or "").strip())[:160].lower()
+    seed = f"{ts_iso}|{norm_actor}|{norm_content}|{xuly_id}"
+    digest = hashlib.sha1(seed.encode("utf-8")).hexdigest()[:14]
+    return f"ev-{digest}"
+
+
+def classify_proposal_tags(
+    subject: str,
+    message: str = "",
+    doc_number: str = "",
+    category_tag: str = "",
+) -> List[str]:
+    """Tự động gắn 1 hoặc nhiều tag trong bộ 6 tag chuẩn hành chính CECICS."""
+    text = " ".join(
+        part for part in (subject, message, doc_number, category_tag) if part
+    ).lower()
+
+    rules: List[Tuple[str, Tuple[str, ...]]] = [
+        (
+            "Đề xuất & Mua sắm",
+            (
+                "đề xuất",
+                "mua sắm",
+                "dự trù",
+                "báo giá",
+                "kinh phí",
+                "thanh toán",
+                "tạm ứng",
+                "quyết toán",
+                "hợp đồng",
+                "vật tư",
+                "văn phòng phẩm",
+                "tờ trình",
+                "đấu thầu",
+                "chào giá",
+                "ngân sách",
+            ),
+        ),
+        (
+            "CSVC & Thiết bị",
+            (
+                "csvc",
+                "cơ sở vật chất",
+                "thiết bị",
+                "mô hình",
+                "simman",
+                "sửa chữa",
+                "bảo trì",
+                "bảo dưỡng",
+                "hỏng",
+                "sự cố",
+                "phòng học",
+                "lầu 7",
+                "lầu 8",
+                "lầu 9",
+                "tân nhựt",
+                "máy lạnh",
+                "máy tính",
+                "phần mềm",
+                "hệ thống",
+                "âm thanh",
+                "camera",
+                "kiểm kê",
+                "tài sản",
+                "hạ tầng",
+            ),
+        ),
+        (
+            "Đào tạo & CME",
+            (
+                "đào tạo",
+                "cme",
+                "lớp học",
+                "lớp mô phỏng",
+                "giảng dạy",
+                "lịch giảng",
+                "lịch thi",
+                "osce",
+                "coi thi",
+                "sinh viên",
+                "học viên",
+                "chứng chỉ",
+                "train-the-trainer",
+                "tập huấn",
+                "kỹ năng lâm sàng",
+                "tiền lâm sàng",
+                "bộ môn",
+                "học phần",
+                "khóa học",
+            ),
+        ),
+        (
+            "Nhân sự & Nghỉ phép",
+            (
+                "nhân sự",
+                "nghỉ phép",
+                "công tác",
+                "phân công",
+                "tuyển dụng",
+                "bổ nhiệm",
+                "khen thưởng",
+                "kỷ luật",
+                "chấm công",
+                "lịch trực",
+                "hợp đồng lao động",
+                "viên chức",
+                "cán bộ",
+                "phụ cấp",
+                "thi đua",
+            ),
+        ),
+        (
+            "NCKH & Hội nghị",
+            (
+                "nckh",
+                "nghiên cứu",
+                "đề tài",
+                "hội nghị",
+                "hội thảo",
+                "vame",
+                "hnkhcn",
+                "imsh",
+                "sesam",
+                "aspih",
+                "sáng kiến",
+                "bài báo",
+                "công bố",
+                "khoa học",
+                "cvi",
+                "cvr",
+            ),
+        ),
+    ]
+
+    tags: List[str] = []
+    for tag_label, keywords in rules:
+        if any(kw in text for kw in keywords):
+            tags.append(tag_label)
+
+    return tags if tags else ["Hành chính khác"]
+
+
+def extract_document_history(page: Any) -> List[EOfficeHistoryEvent]:
+    """
+    Quét DOM trang chi tiết /app/view-document để trích xuất lịch sử xử lý / ý kiến / luồng tương tác.
+    An toàn tuyệt đối với try/except nếu trang không có bảng lịch sử.
+    """
+    events: List[EOfficeHistoryEvent] = []
+    try:
+        raw_entries = page.evaluate(
+            """() => {
+                const tsRe = /(\\d{1,2}:\\d{2}\\s+\\d{1,2}\\/\\d{1,2}\\/\\d{4}|\\d{1,2}\\/\\d{1,2}\\/\\d{4}\\s+\\d{1,2}:\\d{2})/;
+                const results = [];
+                const seen = new Set();
+
+                // 1. Quét các bảng lịch sử xử lý / luồng tương tác (bỏ bảng thông tin chính có tr[data-row-key^="row-"])
+                const tables = Array.from(document.querySelectorAll('table'));
+                for (const tbl of tables) {
+                    if (tbl.querySelector('tr[data-row-key="row-0"]')) continue;
+                    const rows = Array.from(tbl.querySelectorAll('tbody tr'));
+                    for (const tr of rows) {
+                        const txt = (tr.innerText || '').trim();
+                        const m = txt.match(tsRe);
+                        if (!m) continue;
+                        const cells = Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim()).filter(Boolean);
+                        const key = cells.join('|');
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        results.push({
+                            kind: 'table',
+                            timestamp_raw: m[1],
+                            cells,
+                            full_text: txt,
+                        });
+                    }
+                }
+
+                // 2. Quét Ant Design timeline / list / comment items nếu chưa có từ bảng
+                if (results.length === 0) {
+                    const blocks = Array.from(
+                        document.querySelectorAll('.ant-timeline-item, .ant-list-item, .ant-comment, [class*="history"] li, [class*="timeline"] > div')
+                    );
+                    for (const el of blocks) {
+                        const txt = (el.innerText || '').trim();
+                        if (!txt || txt.length > 2000) continue;
+                        const m = txt.match(tsRe);
+                        if (!m) continue;
+                        const lines = txt.split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+                        const key = lines.join('|');
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        results.push({
+                            kind: 'block',
+                            timestamp_raw: m[1],
+                            cells: lines,
+                            full_text: txt,
+                        });
+                    }
+                }
+                return results.slice(0, 80);
+            }"""
+        )
+
+        for entry in raw_entries or []:
+            ts_raw = str(entry.get("timestamp_raw", "")).strip()
+            ts_dt = parse_eoffice_timestamp(ts_raw)
+            if ts_dt is None:
+                continue
+            cells = [str(c).strip() for c in (entry.get("cells") or []) if str(c).strip()]
+            non_ts_cells = [c for c in cells if ts_raw not in c and not re.fullmatch(r"\d+", c)]
+
+            actor_name = ""
+            recipients = ""
+            action_label = ""
+            content_parts: List[str] = []
+
+            for c in non_ts_cells:
+                low = c.lower()
+                if low.startswith("người gửi:") or low.startswith("người chuyển:"):
+                    actor_name = c.split(":", 1)[1].strip()
+                elif low.startswith("người nhận:") or low.startswith("đơn vị nhận:"):
+                    recipients = c.split(":", 1)[1].strip()
+                elif low.startswith("nội dung:") or low.startswith("ý kiến:") or low.startswith("thông điệp:"):
+                    content_parts.append(c.split(":", 1)[1].strip())
+                elif not actor_name and len(c) <= 80:
+                    actor_name = c
+                elif not action_label and len(c) <= 40 and any(
+                    kw in low for kw in ("chuyển", "duyệt", "ý kiến", "ký", "trả lại", "hoàn thành", "thông báo")
+                ):
+                    action_label = c
+                else:
+                    content_parts.append(c)
+
+            if not actor_name:
+                continue
+            content = " — ".join(content_parts).strip() or action_label or "Cập nhật xử lý văn bản"
+            events.append(
+                EOfficeHistoryEvent(
+                    timestamp_raw=ts_raw,
+                    timestamp_dt=ts_dt,
+                    actor_name=actor_name,
+                    recipients=recipients,
+                    action_label=action_label or "Xử lý văn bản",
+                    content=content,
+                )
+            )
+    except Exception as err:
+        print(f"[WARN] Không bóc tách được lịch sử xử lý DOM: {err}")
+        return []
+
+    events.sort(key=lambda e: e.timestamp_dt or datetime.min.replace(tzinfo=VN_TZ))
+    return events
+
+
+def _pdf_to_dict(pdf: PdfAttachmentSummary) -> Dict[str, Any]:
+    return {
+        "filename": pdf.filename,
+        "section": pdf.section,
+        "uploaded_by": pdf.uploaded_by or "",
+        "page_count": pdf.page_count,
+        "summary": pdf.summary,
+        "summary_source": pdf.summary_source,
+    }
+
+
+def _dedupe_sort_events(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    by_id: Dict[str, Dict[str, Any]] = {}
+    for ev in events:
+        eid = str(ev.get("event_id", "")).strip()
+        if not eid:
+            continue
+        if eid not in by_id:
+            by_id[eid] = ev
+        elif ev.get("pdfs") and not by_id[eid].get("pdfs"):
+            by_id[eid] = {**by_id[eid], "pdfs": ev["pdfs"]}
+    return sorted(by_id.values(), key=lambda e: str(e.get("timestamp_iso", "")))
+
+
+def merge_notifications_to_proposals(
+    items: List[EOfficeNotification],
+    existing_proposals: List[Dict[str, Any]],
+    staff_list: List[Dict[str, Any]],
+    now_vn: Optional[datetime] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Lọc và hợp nhất danh sách thông báo E-Office thành các phiếu đề xuất CECICS (threads):
+    - Người khởi tạo gốc thuộc 18 nhân sự cơ hữu CECICS -> tạo thread mới (hoặc cập nhật nếu đã có).
+    - Thread đã tồn tại (cùng thread_key) -> nối mọi phản hồi mới từ bất kỳ bên nào vào events,
+      khử trùng lặp theo event_id và bảo toàn tuyệt đối tags/status đã chỉnh tay.
+    """
+    now_iso = (now_vn or datetime.now(VN_TZ)).astimezone(VN_TZ).isoformat()
+    by_id: Dict[str, Dict[str, Any]] = {}
+    id_by_key: Dict[str, str] = {}
+
+    for p in existing_proposals or []:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("proposal_id", "")).strip()
+        tkey = str(p.get("thread_key", "")).strip()
+        if not pid:
+            continue
+        cloned = dict(p)
+        cloned["events"] = _dedupe_sort_events(list(p.get("events") or []))
+        cloned["tags"] = list(p.get("tags") or ["Hành chính khác"])
+        cloned["status"] = "Đã hoàn tất" if p.get("status") == "Đã hoàn tất" else "Đang theo dõi"
+        by_id[pid] = cloned
+        if tkey:
+            id_by_key[tkey] = pid
+
+    # Sắp xếp thông báo tăng dần theo thời gian để phiếu khởi tạo đi trước phản hồi
+    sorted_items = sorted(
+        items or [],
+        key=lambda n: n.timestamp_dt or datetime.min.replace(tzinfo=VN_TZ),
+    )
+
+    for notif in sorted_items:
+        thread_key = normalize_thread_key(notif.subject, notif.doc_number)
+        proposal_id = build_proposal_id(thread_key)
+
+        candidate_events: List[Dict[str, Any]] = []
+        for hev in notif.history_events or []:
+            if hev.timestamp_dt is None:
+                continue
+            ev_iso = hev.timestamp_dt.astimezone(VN_TZ).isoformat()
+            ev_vn = format_vn_datetime(hev.timestamp_dt, include_seconds=True)
+            is_cecics = match_cecics_staff(hev.actor_name, staff_list) is not None
+            candidate_events.append(
+                {
+                    "event_id": build_event_id(ev_iso, hev.actor_name, hev.content, notif.detail_url),
+                    "timestamp_iso": ev_iso,
+                    "timestamp_vn": ev_vn,
+                    "actor_name": hev.actor_name,
+                    "actor_is_cecics": is_cecics,
+                    "recipients": hev.recipients or "",
+                    "action_label": hev.action_label or "Xử lý văn bản",
+                    "content": hev.content,
+                    "detail_url": notif.detail_url or "",
+                }
+            )
+
+        # Luôn bảo đảm chính mốc thông báo hiện tại (kèm PDF tóm tắt nếu có) xuất hiện trong timeline
+        notif_dt = notif.timestamp_dt or (now_vn or datetime.now(VN_TZ))
+        notif_iso = notif_dt.astimezone(VN_TZ).isoformat()
+        notif_vn = format_vn_datetime(notif_dt, include_seconds=True)
+        notif_content = (notif.message or "").strip() or (notif.status or "").strip() or notif.subject
+        notif_event: Dict[str, Any] = {
+            "event_id": build_event_id(notif_iso, notif.sender, notif_content, notif.detail_url),
+            "timestamp_iso": notif_iso,
+            "timestamp_vn": notif_vn,
+            "actor_name": notif.sender or "Không rõ",
+            "actor_is_cecics": match_cecics_staff(notif.sender, staff_list) is not None,
+            "recipients": notif.recipients or "",
+            "action_label": notif.category_tag or "Thông báo E-Office",
+            "content": notif_content,
+            "detail_url": notif.detail_url or "",
+        }
+        if notif.pdfs:
+            notif_event["pdfs"] = [_pdf_to_dict(pdf) for pdf in notif.pdfs]
+        candidate_events.append(notif_event)
+        candidate_events = _dedupe_sort_events(candidate_events)
+
+        matched_id = (
+            proposal_id
+            if proposal_id in by_id
+            else id_by_key.get(thread_key)
+        )
+
+        if matched_id:
+            curr = by_id[matched_id]
+            merged_events = _dedupe_sort_events(list(curr.get("events") or []) + candidate_events)
+            created_at = merged_events[0]["timestamp_iso"] if merged_events else curr.get("created_at", notif_iso)
+            last_event_at = merged_events[-1]["timestamp_iso"] if merged_events else curr.get("last_event_at", notif_iso)
+            curr["doc_number"] = curr.get("doc_number") or notif.doc_number or ""
+            curr["subject"] = curr.get("subject") or notif.subject
+            curr["detail_url"] = notif.detail_url or curr.get("detail_url", "")
+            curr["created_at"] = created_at
+            curr["last_event_at"] = last_event_at
+            curr["events"] = merged_events
+            curr["updated_at"] = now_iso
+            # Bảo toàn tags & status của bản existing
+            by_id[matched_id] = curr
+            continue
+
+        # Thread mới: chỉ tạo khi người khởi tạo gốc thuộc 18 nhân sự cơ hữu CECICS
+        root_actor = candidate_events[0]["actor_name"] if candidate_events else notif.sender
+        initiator_staff = match_cecics_staff(root_actor, staff_list)
+        if initiator_staff is None:
+            continue
+
+        created_at = candidate_events[0]["timestamp_iso"] if candidate_events else notif_iso
+        last_event_at = candidate_events[-1]["timestamp_iso"] if candidate_events else notif_iso
+        auto_tags = classify_proposal_tags(
+            subject=notif.subject,
+            message=notif.message,
+            doc_number=notif.doc_number,
+            category_tag=notif.category_tag,
+        )
+        new_thread: Dict[str, Any] = {
+            "proposal_id": proposal_id,
+            "thread_key": thread_key,
+            "subject": notif.subject,
+            "doc_number": notif.doc_number or "",
+            "initiator_name": str(initiator_staff.get("ho_ten", root_actor)).strip(),
+            "initiator_email": str(initiator_staff.get("email", "")).strip(),
+            "tags": auto_tags,
+            "status": "Đang theo dõi",
+            "detail_url": notif.detail_url or "",
+            "created_at": created_at,
+            "last_event_at": last_event_at,
+            "events": candidate_events,
+            "updated_at": now_iso,
+        }
+        by_id[proposal_id] = new_thread
+        id_by_key[thread_key] = proposal_id
+
+    return sorted(
+        by_id.values(),
+        key=lambda p: str(p.get("last_event_at", "")),
+        reverse=True,
+    )
+
+
+def load_existing_proposals_file(repo_root: Path = REPO_ROOT) -> List[Dict[str, Any]]:
+    """Đọc danh sách phiếu E-Office hiện có từ data/eoffice_proposals.json."""
+    json_path = repo_root / "data" / "eoffice_proposals.json"
+    if not json_path.is_file():
+        return []
+    try:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, json.JSONDecodeError) as err:
+        print(f"[WARN] Không đọc được {json_path}: {err}")
+        return []
+
+
+def sync_proposals_to_local_and_api(
+    proposals: List[Dict[str, Any]],
+    repo_root: Path = REPO_ROOT,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """
+    Đồng bộ danh sách phiếu E-Office CECICS theo 2 lớp:
+    - Lớp 1 (Local): Ghi atomic vào data/eoffice_proposals.json.
+    - Lớp 2 (Production): Nếu không dry_run và có đủ CECICS_APP_URL + EOFFICE_INGEST_SECRET,
+      gửi POST /api/eoffice/ingest với Bearer token (không làm gián đoạn luồng email nếu mạng lỗi).
+    """
+    data_dir = repo_root / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    target_path = data_dir / "eoffice_proposals.json"
+    temp_path = data_dir / f"eoffice_proposals.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    temp_path.write_text(
+        json.dumps(proposals, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    os.replace(temp_path, target_path)
+    print(f"[APP-SYNC] Đã lưu {len(proposals)} phiếu CECICS vào {target_path}")
+
+    result: Dict[str, Any] = {
+        "local_path": str(target_path),
+        "total": len(proposals),
+        "remote_synced": False,
+        "remote_status": None,
+        "remote_error": None,
+    }
+
+    if dry_run:
+        print("[APP-SYNC] Chế độ --dry-run: bỏ qua POST lên API Production.")
+        return result
+
+    app_url = os.environ.get("CECICS_APP_URL", "").strip().rstrip("/")
+    ingest_secret = os.environ.get("EOFFICE_INGEST_SECRET", "").strip()
+    if not app_url or not ingest_secret:
+        print(
+            "[APP-SYNC] Bỏ qua đồng bộ API Production (chưa cấu hình đủ CECICS_APP_URL và EOFFICE_INGEST_SECRET)."
+        )
+        return result
+
+    endpoint = f"{app_url}/api/eoffice/ingest"
+    payload_bytes = json.dumps({"proposals": proposals}, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=payload_bytes,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {ingest_secret}",
+            "Content-Type": "application/json; charset=utf-8",
+            "User-Agent": "CECICS-EOffice-Crawler/1.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            status_code = getattr(resp, "status", 200)
+            body_text = resp.read().decode("utf-8", errors="replace")
+            result["remote_synced"] = 200 <= status_code < 300
+            result["remote_status"] = status_code
+            print(f"[APP-SYNC] POST {endpoint} -> HTTP {status_code}: {body_text[:240]}")
+    except urllib.error.HTTPError as http_err:
+        err_body = ""
+        try:
+            err_body = http_err.read().decode("utf-8", errors="replace")[:240]
+        except Exception:
+            pass
+        result["remote_status"] = http_err.code
+        result["remote_error"] = f"HTTP {http_err.code}: {err_body}"
+        print(f"[WARN][APP-SYNC] Đồng bộ API thất bại ({endpoint}) -> {result['remote_error']}")
+    except Exception as net_err:
+        result["remote_error"] = str(net_err)
+        print(f"[WARN][APP-SYNC] Lỗi kết nối API Production ({endpoint}): {net_err}")
+
+    return result
 
 
 GROUP_META: List[Tuple[str, str, str, str]] = [
@@ -736,6 +1357,9 @@ def crawl_eoffice_notifications(
                     if detail_meta.get("issued_date"):
                         notif.issued_date = detail_meta["issued_date"]
 
+                    # Bóc tách lịch sử xử lý / luồng tương tác trên trang chi tiết
+                    notif.history_events = extract_document_history(page)
+
                     # Quét cả File đính kèm (row-1) và Dự thảo văn bản (row-2) để tải tạm PDF
                     for row_key, section_label in (
                         ("row-1", "File đính kèm"),
@@ -1250,6 +1874,11 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--no-local-ai", action="store_true", help="Tắt Gemma 4 nội bộ, chỉ dùng tóm tắt rule-based")
     parser.add_argument("--headed", action="store_true", help="Chạy trình duyệt có giao diện thay vì headless")
     parser.add_argument("--output", type=str, default="", help="Đường dẫn file HTML đầu ra tùy chọn")
+    parser.add_argument(
+        "--skip-app-sync",
+        action="store_true",
+        help="Bỏ qua bước đồng bộ phiếu E-Office CECICS vào data/eoffice_proposals.json và API WebApp",
+    )
     return parser.parse_args(argv)
 
 
@@ -1288,6 +1917,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         f"[HTML] Đã xuất báo cáo: {out_path} "
         f"({len(report_data['items'])} thông báo, {report_data['pdfs_processed']} PDF đã tóm tắt & xóa {report_data['pdfs_deleted']}/{report_data['pdfs_processed']})"
     )
+
+    if not args.skip_app_sync and not report_data.get("session_expired"):
+        try:
+            staff_list = load_cecics_official_staff(REPO_ROOT)
+            existing_proposals = load_existing_proposals_file(REPO_ROOT)
+            merged_proposals = merge_notifications_to_proposals(
+                items=report_data["items"],
+                existing_proposals=existing_proposals,
+                staff_list=staff_list,
+                now_vn=now_vn,
+            )
+            sync_proposals_to_local_and_api(
+                proposals=merged_proposals,
+                repo_root=REPO_ROOT,
+                dry_run=args.dry_run,
+            )
+        except Exception as sync_err:
+            print(f"[WARN][APP-SYNC] Lỗi đồng bộ phiếu E-Office CECICS: {sync_err}")
 
     if args.dry_run:
         print("[DRY-RUN] Bỏ qua bước gửi email.")

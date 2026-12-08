@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { canPerform, isAdmin } from '@/core/permissions';
+import { canAccessAdminEoffice, canPerform, isAdmin } from '@/core/permissions';
 import { ROLE_LABELS, type Role } from '@/core/types';
 import { useApp } from './AppProvider';
 
@@ -103,6 +103,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       label: 'Thư ký & Biên bản họp',
       icon: '📝',
       visible: true,
+    },
+    {
+      href: '/hanh-chinh',
+      label: 'Hành chính & E-Office',
+      icon: '🗂️',
+      visible: canAccessAdminEoffice(user),
     },
     {
       href: '/thong-ke-gio',
