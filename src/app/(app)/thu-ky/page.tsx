@@ -3,6 +3,12 @@
 import React, { useState, useMemo, useEffect, ChangeEvent, DragEvent } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { PageHeader, Card, Badge, Modal } from '@/components/ui';
+import { WordMinutesEditor } from '@/components/WordMinutesEditor';
+import {
+  markdownToWordHtml,
+  buildWordDocHtml,
+  createBlankMinutesTemplate,
+} from '@/lib/markdown-word';
 import type { MeetingMinutesRecord, MeetingTaskRecord } from '@/core/types';
 import officialStaffList from '../../../../data/cecics_official_staff.json';
 
@@ -239,11 +245,72 @@ export default function ThuKyPage() {
     URL.revokeObjectURL(url);
   };
 
+  // Xuất file Word (.doc) chuẩn khổ A4, font Times New Roman (NĐ 30/2020/NĐ-CP)
+  const handleExportWord = (contentMd?: string, docTitle?: string, docDate?: string) => {
+    const mdSource = contentMd ?? generatedMd;
+    if (!mdSource) return;
+    const normalizedMd = mdSource.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
+    const bodyHtml = markdownToWordHtml(normalizedMd);
+    const titleUse = docTitle ?? tieuDe;
+    const fullDocHtml = buildWordDocHtml(titleUse, bodyHtml);
+    const safeDate = formatDateVN(docDate ?? meetingMeta.ngay_hop).replace(/\//g, '-');
+    const blob = new Blob(['\ufeff', fullDocHtml], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Bien_ban_${titleUse.replace(/\s+/g, '_')}_${safeDate}.doc`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // In trực tiếp hoặc lưu PDF theo khổ A4
+  const handlePrintMinutes = (contentMd?: string, docTitle?: string) => {
+    const mdSource = contentMd ?? generatedMd;
+    if (!mdSource) return;
+    const normalizedMd = mdSource.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
+    const fullDocHtml = buildWordDocHtml(docTitle ?? tieuDe, markdownToWordHtml(normalizedMd));
+    const printWin = window.open('', '_blank', 'width=900,height=750');
+    if (!printWin) return;
+    printWin.document.open();
+    printWin.document.write(fullDocHtml);
+    printWin.document.close();
+    printWin.focus();
+    setTimeout(() => {
+      printWin.print();
+    }, 250);
+  };
+
+  // Mở mẫu biên bản trống 4 phần để Thư ký soạn trực tiếp như Word
+  const handleStartBlankTemplate = () => {
+    setErrorMessage('');
+    const template = createBlankMinutesTemplate({
+      tieuDe,
+      ngayHopVn: formatDateVN(meetingMeta.ngay_hop),
+      chuTri: meetingMeta.chu_tri,
+      thuKy: meetingMeta.thu_ky,
+    });
+    setGeneratedMd(template);
+  };
+
+  // Mở biên bản từ Kho sang trình soạn thảo Word để chỉnh sửa
+  const handleOpenSavedInEditor = (meeting: MeetingMinutesRecord) => {
+    setTieuDe(meeting.tieu_de);
+    setGeneratedMd(meeting.noi_dung_md);
+    setMeetingMeta({
+      ngay_hop: meeting.ngay_hop,
+      chu_tri: meeting.chu_tri,
+      thu_ky: meeting.thu_ky,
+      thanh_phan: meeting.thanh_phan || [],
+    });
+    setSelectedMeeting(null);
+    setActiveTab('tao_moi');
+  };
+
   // Sao chép Markdown vào clipboard
   const handleCopyMd = () => {
     if (!generatedMd) return;
     navigator.clipboard.writeText(generatedMd);
-    alert('Đã sao chép toàn bộ nội dung Markdown vào bộ nhớ tạm (Clipboard)!');
+    alert('Đã sao chép toàn bộ nội dung biên bản vào bộ nhớ tạm (Clipboard)!');
   };
 
   // Chuyển trạng thái công việc
@@ -272,7 +339,7 @@ export default function ThuKyPage() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
         title="Thư Ký & Biên Bản Họp Tự Động"
-        subtitle="Nạp tệp cuộc họp (Ghi âm, Ảnh, Word, Excel), chuyển đổi Markdown chuẩn hành chính và quản lý tiến độ đầu việc."
+        subtitle="Nạp tệp cuộc họp (Ghi âm, Ảnh, Word, Excel), soạn thảo biên bản trực quan như Word chuẩn hành chính và quản lý tiến độ đầu việc."
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -407,15 +474,34 @@ export default function ThuKyPage() {
             </Card>
           </div>
 
-          {/* Cột phải: Xem trước & Biên tập Markdown */}
+          {/* Cột phải: Trình soạn thảo biên bản dạng Word */}
           <div className="lg:col-span-7 space-y-4">
             <Card className="p-5 space-y-4 shadow-sm border border-slate-200 min-h-[500px]">
-              <div className="flex items-center justify-between border-b pb-3 border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 border-slate-100">
                 <h3 className="font-semibold text-slate-800 text-base flex items-center gap-2">
-                  <span>📝</span> Bản Thảo Biên Bản Họp (Markdown)
+                  <span>📝</span> Bản Thảo Biên Bản Họp
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    Soạn thảo như Word
+                  </span>
                 </h3>
                 {generatedMd && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="px-2.5 py-1 text-xs border border-blue-200 bg-blue-50 rounded hover:bg-blue-100 text-blue-700 font-medium"
+                      onClick={() => handleExportWord()}
+                      title="Tải về tệp Word (.doc) chuẩn khổ A4 Times New Roman"
+                    >
+                      📄 Tải Word (.doc)
+                    </button>
+                    <button
+                      type="button"
+                      className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50 text-slate-700"
+                      onClick={() => handlePrintMinutes()}
+                      title="In trực tiếp hoặc xuất PDF khổ A4"
+                    >
+                      🖨️ In / PDF
+                    </button>
                     <button
                       type="button"
                       className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50 text-slate-700"
@@ -428,11 +514,11 @@ export default function ThuKyPage() {
                       className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50 text-slate-700"
                       onClick={handleExportMd}
                     >
-                      💾 Tải về .md
+                      💾 Tải .md
                     </button>
                     <button
                       type="button"
-                      className="px-2.5 py-1 text-xs bg-teal-600 text-white rounded hover:bg-teal-700"
+                      className="px-2.5 py-1 text-xs bg-teal-600 text-white rounded hover:bg-teal-700 font-medium"
                       onClick={handleSaveMinutes}
                     >
                       ✅ Lưu & Đồng bộ Task
@@ -452,22 +538,31 @@ export default function ThuKyPage() {
               )}
 
               {!isProcessing && !generatedMd && (
-                <div className="py-24 text-center text-slate-400 space-y-2">
+                <div className="py-20 text-center text-slate-400 space-y-3">
                   <div className="text-4xl">📄</div>
-                  <p className="text-sm">Chưa có nội dung biên bản.</p>
-                  <p className="text-xs">
-                    Vui lòng nạp file hoặc nhập ghi chú ở cột bên trái rồi bấm &quot;Bắt đầu Tạo Biên Bản&quot;.
+                  <p className="text-sm text-slate-600 font-medium">Chưa có nội dung biên bản.</p>
+                  <p className="text-xs max-w-md mx-auto">
+                    Vui lòng nạp file hoặc nhập ghi chú ở cột bên trái rồi bấm &quot;Bắt đầu Tạo Biên Bản&quot;, hoặc mở ngay trang soạn thảo mẫu chuẩn như Word.
                   </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={handleStartBlankTemplate}
+                      className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 transition"
+                    >
+                      📝 Mở trang soạn thảo mẫu chuẩn (như Word)
+                    </button>
+                  </div>
                 </div>
               )}
 
               {!isProcessing && generatedMd && (
                 <div className="space-y-4">
-                  <textarea
-                    rows={16}
+                  <WordMinutesEditor
                     value={generatedMd}
-                    onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setGeneratedMd(e.target.value)}
-                    className="w-full text-xs font-mono p-3 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-teal-500 transition"
+                    onChange={setGeneratedMd}
+                    chuTri={meetingMeta.chu_tri}
+                    thuKy={meetingMeta.thu_ky}
                   />
 
                   {/* Bảng Action Items trích xuất được */}
@@ -743,23 +838,47 @@ export default function ThuKyPage() {
           title={selectedMeeting.tieu_de}
           onClose={() => setSelectedMeeting(null)}
         >
-          <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
-            <div className="text-xs text-slate-500 border-b pb-2 flex justify-between items-center">
+          <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+            <div className="text-xs text-slate-500 border-b pb-2 flex flex-wrap justify-between items-center gap-2">
               <div>
                 <p>📅 Ngày: {formatDateVN(selectedMeeting.ngay_hop)} | 👤 Chủ trì: {selectedMeeting.chu_tri}</p>
                 <p>✍️ Thư ký: {selectedMeeting.thu_ky}</p>
               </div>
-              <button
-                type="button"
-                className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-100"
-                onClick={() => setSelectedMeeting(null)}
-              >
-                Đóng
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  className="px-2.5 py-1 text-xs bg-teal-600 text-white rounded hover:bg-teal-700 font-medium"
+                  onClick={() => handleOpenSavedInEditor(selectedMeeting)}
+                >
+                  ✏️ Sửa trên trình Word
+                </button>
+                <button
+                  type="button"
+                  className="px-2.5 py-1 text-xs border border-blue-200 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 font-medium"
+                  onClick={() =>
+                    handleExportWord(
+                      selectedMeeting.noi_dung_md,
+                      selectedMeeting.tieu_de,
+                      selectedMeeting.ngay_hop
+                    )
+                  }
+                >
+                  📄 Tải Word (.doc)
+                </button>
+                <button
+                  type="button"
+                  className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-100"
+                  onClick={() => setSelectedMeeting(null)}
+                >
+                  Đóng
+                </button>
+              </div>
             </div>
-            <pre className="text-xs font-mono bg-slate-50 p-3 rounded border border-slate-200 whitespace-pre-wrap">
-              {selectedMeeting.noi_dung_md}
-            </pre>
+            <WordMinutesEditor
+              value={selectedMeeting.noi_dung_md}
+              readOnly
+              minHeightClass="min-h-[340px]"
+            />
           </div>
         </Modal>
       )}
