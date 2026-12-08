@@ -425,12 +425,47 @@ export function countWords(markdown: string): number {
   return plain ? plain.split(' ').length : 0;
 }
 
+export interface WordDocHtmlOptions {
+  profile?: 'nd30' | 'internal';
+  ngayHopVn?: string;
+  soBienBan?: string;
+}
+
 /**
- * Tạo nội dung file Word (.doc) chuẩn khổ A4, font Times New Roman 13pt,
+ * Tạo nội dung HTML chuẩn khổ A4, font Times New Roman 13pt để in / lưu PDF,
  * căn lề theo Nghị định 30/2020/NĐ-CP (trên 2cm, dưới 2cm, trái 3cm, phải 1.5cm).
  */
-export function buildWordDocHtml(title: string, bodyHtml: string): string {
+export function buildWordDocHtml(
+  title: string,
+  bodyHtml: string,
+  options?: WordDocHtmlOptions
+): string {
   const safeTitle = escapeHtml(title || 'Biên bản cuộc họp CECICS');
+  const profile = options?.profile ?? 'internal';
+  const dateMatch = (options?.ngayHopVn || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const dateLine = dateMatch
+    ? `Thành phố Hồ Chí Minh, ngày ${dateMatch[1].padStart(2, '0')} tháng ${dateMatch[2].padStart(2, '0')} năm ${dateMatch[3]}`
+    : 'Thành phố Hồ Chí Minh, ngày ... tháng ... năm 20...';
+  const soBb = escapeHtml(options?.soBienBan || '     /BB-CECICS');
+  const nd30HeaderHtml =
+    profile === 'nd30'
+      ? `<table style="border:none; margin-bottom:10pt;">
+      <tr>
+        <td style="border:none; width:44%; text-align:center; padding:2pt 4pt; vertical-align:top;">
+          <div style="font-size:11pt; text-transform:uppercase;">TRƯỜNG ĐẠI HỌC Y KHOA PHẠM NGỌC THẠCH</div>
+          <div style="font-size:11pt; font-weight:bold; text-transform:uppercase;">TRUNG TÂM KỸ NĂNG VÀ SÁNG TẠO MÔ PHỎNG LÂM SÀNG</div>
+          <div style="font-size:10pt; margin:2pt 0 4pt 0;">──────────────</div>
+          <div style="font-size:13pt;">Số: ${soBb}</div>
+        </td>
+        <td style="border:none; width:56%; text-align:center; padding:2pt 4pt; vertical-align:top;">
+          <div style="font-size:12pt; font-weight:bold; text-transform:uppercase;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+          <div style="font-size:13pt; font-weight:bold;">Độc lập - Tự do - Hạnh phúc</div>
+          <div style="font-size:10pt; margin:2pt 0 4pt 0;">──────────────────</div>
+          <div style="font-size:13pt; font-style:italic;">${escapeHtml(dateLine)}</div>
+        </td>
+      </tr>
+    </table>`
+      : '';
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -518,6 +553,7 @@ export function buildWordDocHtml(title: string, bodyHtml: string): string {
 </head>
 <body>
   <div class="WordSection1">
+    ${nd30HeaderHtml}
     ${bodyHtml}
   </div>
 </body>

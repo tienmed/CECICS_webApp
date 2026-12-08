@@ -9,6 +9,7 @@ import {
   buildWordDocHtml,
   createBlankMinutesTemplate,
 } from '@/lib/markdown-word';
+import type { MinutesDocxProfile } from '@/lib/vietnamese-docx-builder';
 import type { MeetingMinutesRecord, MeetingTaskRecord } from '@/core/types';
 import officialStaffList from '../../../../data/cecics_official_staff.json';
 
@@ -60,6 +61,9 @@ export default function ThuKyPage() {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingMinutesRecord | null>(null);
+  // Thể thức xuất Word .docx chuẩn /vietnamese-docx (mặc định NĐ30, tùy chọn họp nội bộ)
+  const [docxProfile, setDocxProfile] = useState<MinutesDocxProfile>('nd30');
+  const [isExportingDocx, setIsExportingDocx] = useState(false);
 
   // Load local data khi mount
   useEffect(() => {
@@ -245,30 +249,62 @@ export default function ThuKyPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Xuất file Word (.doc) chuẩn khổ A4, font Times New Roman (NĐ 30/2020/NĐ-CP)
-  const handleExportWord = (contentMd?: string, docTitle?: string, docDate?: string) => {
+  // Xuất file Word thật (.docx - OOXML) chuẩn /vietnamese-docx qua API server
+  const handleExportWord = async (
+    contentMd?: string,
+    docTitle?: string,
+    docDate?: string,
+    docChuTri?: string,
+    docThuKy?: string
+  ) => {
     const mdSource = contentMd ?? generatedMd;
-    if (!mdSource) return;
-    const normalizedMd = mdSource.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
-    const bodyHtml = markdownToWordHtml(normalizedMd);
-    const titleUse = docTitle ?? tieuDe;
-    const fullDocHtml = buildWordDocHtml(titleUse, bodyHtml);
-    const safeDate = formatDateVN(docDate ?? meetingMeta.ngay_hop).replace(/\//g, '-');
-    const blob = new Blob(['\ufeff', fullDocHtml], { type: 'application/msword;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Bien_ban_${titleUse.replace(/\s+/g, '_')}_${safeDate}.doc`;
-    link.click();
-    URL.revokeObjectURL(url);
+    if (!mdSource || isExportingDocx) return;
+    setIsExportingDocx(true);
+    setErrorMessage('');
+    try {
+      const titleUse = docTitle ?? tieuDe;
+      const dateUse = docDate ?? meetingMeta.ngay_hop;
+      const res = await fetch('/api/meeting-minutes/export-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          markdown: mdSource,
+          title: titleUse,
+          ngayHop: dateUse,
+          chuTri: docChuTri ?? meetingMeta.chu_tri,
+          thuKy: docThuKy ?? meetingMeta.thu_ky,
+          profile: docxProfile,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Lỗi xuất .docx (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const safeDate = formatDateVN(dateUse).replace(/\//g, '-');
+      const profileSuffix = docxProfile === 'nd30' ? 'ND30' : 'NoiBo';
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Bien_ban_${titleUse.replace(/\s+/g, '_')}_${safeDate}_${profileSuffix}.docx`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Lỗi khi xuất tệp Word (.docx).');
+    } finally {
+      setIsExportingDocx(false);
+    }
   };
 
-  // In trực tiếp hoặc lưu PDF theo khổ A4
-  const handlePrintMinutes = (contentMd?: string, docTitle?: string) => {
+  // In trực tiếp hoặc lưu PDF theo khổ A4 (tôn trọng thể thức NĐ30 / Họp nội bộ)
+  const handlePrintMinutes = (contentMd?: string, docTitle?: string, docDate?: string) => {
     const mdSource = contentMd ?? generatedMd;
     if (!mdSource) return;
     const normalizedMd = mdSource.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
-    const fullDocHtml = buildWordDocHtml(docTitle ?? tieuDe, markdownToWordHtml(normalizedMd));
+    const fullDocHtml = buildWordDocHtml(docTitle ?? tieuDe, markdownToWordHtml(normalizedMd), {
+      profile: docxProfile,
+      ngayHopVn: formatDateVN(docDate ?? meetingMeta.ngay_hop),
+    });
     const printWin = window.open('', '_blank', 'width=900,height=750');
     if (!printWin) return;
     printWin.document.open();
@@ -486,13 +522,41 @@ export default function ThuKyPage() {
                 </h3>
                 {generatedMd && (
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <div
+                      className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px]"
+                      title="Chọn thể thức xuất Word (.docx) chuẩn /vietnamese-docx"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setDocxProfile('nd30')}
+                        className={`px-2 py-0.5 rounded font-medium transition ${
+                          docxProfile === 'nd30'
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Chuẩn NĐ30
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDocxProfile('internal')}
+                        className={`px-2 py-0.5 rounded font-medium transition ${
+                          docxProfile === 'internal'
+                            ? 'bg-slate-700 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Họp nội bộ
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      className="px-2.5 py-1 text-xs border border-blue-200 bg-blue-50 rounded hover:bg-blue-100 text-blue-700 font-medium"
+                      disabled={isExportingDocx}
+                      className="px-2.5 py-1 text-xs border border-blue-200 bg-blue-50 rounded hover:bg-blue-100 text-blue-700 font-medium disabled:opacity-50"
                       onClick={() => handleExportWord()}
-                      title="Tải về tệp Word (.doc) chuẩn khổ A4 Times New Roman"
+                      title="Tải về tệp Word thật (.docx) chuẩn /vietnamese-docx (A4, Times New Roman 13pt)"
                     >
-                      📄 Tải Word (.doc)
+                      {isExportingDocx ? '⏳ Đang xuất .docx...' : '📄 Tải Word (.docx)'}
                     </button>
                     <button
                       type="button"
@@ -845,6 +909,30 @@ export default function ThuKyPage() {
                 <p>✍️ Thư ký: {selectedMeeting.thu_ky}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setDocxProfile('nd30')}
+                    className={`px-2 py-0.5 rounded font-medium transition ${
+                      docxProfile === 'nd30'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Chuẩn NĐ30
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDocxProfile('internal')}
+                    className={`px-2 py-0.5 rounded font-medium transition ${
+                      docxProfile === 'internal'
+                        ? 'bg-slate-700 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Họp nội bộ
+                  </button>
+                </div>
                 <button
                   type="button"
                   className="px-2.5 py-1 text-xs bg-teal-600 text-white rounded hover:bg-teal-700 font-medium"
@@ -854,16 +942,19 @@ export default function ThuKyPage() {
                 </button>
                 <button
                   type="button"
-                  className="px-2.5 py-1 text-xs border border-blue-200 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 font-medium"
+                  disabled={isExportingDocx}
+                  className="px-2.5 py-1 text-xs border border-blue-200 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 font-medium disabled:opacity-50"
                   onClick={() =>
                     handleExportWord(
                       selectedMeeting.noi_dung_md,
                       selectedMeeting.tieu_de,
-                      selectedMeeting.ngay_hop
+                      selectedMeeting.ngay_hop,
+                      selectedMeeting.chu_tri,
+                      selectedMeeting.thu_ky
                     )
                   }
                 >
-                  📄 Tải Word (.doc)
+                  {isExportingDocx ? '⏳ Đang xuất...' : '📄 Tải Word (.docx)'}
                 </button>
                 <button
                   type="button"

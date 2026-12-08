@@ -24,6 +24,7 @@
     "@fullcalendar/list": "^6.1.22",
     "@fullcalendar/react": "^6.1.22",
     "@fullcalendar/timegrid": "^6.1.22",
+    "docx": "^9.16.2",
     "exceljs": "^4.4.0",
     "google-auth-library": "^11.3.4",
     "next": "^15.5.29",
