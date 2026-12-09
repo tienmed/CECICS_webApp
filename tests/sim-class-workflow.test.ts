@@ -457,4 +457,40 @@ describe('Quy trình Đăng ký Lớp Mô phỏng & Phê duyệt Song song (3 M�
     expect(adjusted.danh_sach_buoi_json).toContain(newDate);
     expect(adjusted.danh_sach_buoi_json).toContain('13:30');
   });
+
+  it('10. Nhân sự Hành chính thuần (vai_tro: ["HANH_CHINH"]) vẫn có thể tạo lớp mô phỏng mới cho Bộ môn', () => {
+    const store = createInMemoryStore();
+    const simDate = addDaysYmd(today, 22);
+
+    const res = executeAction(
+      store,
+      'createSimClass',
+      {
+        bo_mon_id: 'BM-NOI',
+        giang_vien_phu_trach: 'TS.BS. Nguyễn Văn A',
+        sdt_lien_he: '0909123456',
+        email_lien_he: 'thuyntt.ttmpls@pnt.edu.vn',
+        doi_tuong_hoc_vien: 'Sinh viên Y4 Đa khoa',
+        ngay: simDate,
+        gio_bd: '08:00',
+        gio_kt: '11:30',
+        campus_id: 'HH',
+        buoi_hoc: 'Sáng',
+        noi_dung: 'Thực hành khám tim mạch mô phỏng (Hành chính nhập hộ Bộ môn)',
+        so_hoc_vien: 30,
+        so_nhom: 3,
+        so_hv_moi_nhom: 10,
+      },
+      'thuyntt.ttmpls@pnt.edu.vn',
+      fixedNow
+    );
+
+    const created = res.data as SimClassRecord;
+    expect(created.sim_id).toMatch(/^MP-2026-/);
+    expect(created.bo_mon_id).toBe('BM-NOI');
+    expect(created.nguoi_dang_ky).toBe('U-2026-0026');
+    expect(created.trang_thai).toBe('Chờ rà soát');
+    expect(created.duyet_hanh_chinh).toBe('Chờ');
+    expect(created.duyet_ky_thuat).toBe('Chờ');
+  });
 });

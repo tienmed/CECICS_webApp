@@ -113,7 +113,18 @@ export function canPerform(user: UserRecord | null | undefined, action: Permissi
     case 'respond_swap':
       return hasAnyRole(user, [ROLES.GIANG_VIEN, ROLES.DAO_TAO, ROLES.TRUONG_DON_VI]);
     case 'create_sim_class':
-      return hasAnyRole(user, [ROLES.DAU_MOI_BO_MON, ROLES.DAO_TAO, ROLES.KY_THUAT, ROLES.GIANG_VIEN]);
+      return (
+        hasAnyRole(user, [
+          ROLES.DAU_MOI_BO_MON,
+          ROLES.DAO_TAO,
+          ROLES.KY_THUAT,
+          ROLES.HANH_CHINH,
+          ROLES.GIANG_VIEN,
+        ]) ||
+        (hasRole(user, ROLES.TRUONG_DON_VI) &&
+          (user.don_vi === UNITS.HANH_CHINH || user.don_vi === UNITS.DAO_TAO || user.don_vi === UNITS.KY_THUAT)) ||
+        user.don_vi === UNITS.HANH_CHINH
+      );
     case 'review_sim_class':
     case 'review_sim_class_tech':
     case 'manage_equipment':
@@ -301,7 +312,7 @@ export const DEFAULT_RBAC_MATRIX: Record<Role, Record<AppModuleKey, AccessLevel>
     LICH_THI: 'FULL',
     PHAN_PHONG: 'FULL',
     DOI_LICH: 'READ',
-    LOP_MO_PHONG: 'READ',
+    LOP_MO_PHONG: 'WRITE',
     THIET_BI: 'READ',
     SU_CO: 'READ',
     BAO_CAO: 'WRITE',

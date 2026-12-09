@@ -17,8 +17,8 @@
 - **Tài liệu & Skill (`GEMINI.md`, `.agent/**`, `.agents/**`):**
   - Chỉ dùng đường dẫn tương đối trong repo hoặc biến môi trường (`%USERPROFILE%`, `%OneDrive%`), không dùng `file:///e:/...` hay `C:\Users\<user>\...`.
 
-## 2. Quy Chuẩn Chạy Kiểm Thử Vitest Cục Bộ
-- Luôn chạy **`npm test`** thay vì `npx vitest run` để sử dụng đúng binary Vitest cục bộ của dự án, tránh lỗi xung đột phiên bản/cấu hình (`Cannot read properties of undefined (reading 'config')`).
+## 2. Quy Chuẩn Chạy Kiểm Thử Vitest Cục Bộ (`/speed`)
+- Trên Windows PowerShell 5.1, luôn chạy **`npm.cmd test -- <file...>`** trực tiếp qua `run_command` (không dùng `npm test` vì bị chặn `npm.ps1` ExecutionPolicy, không dùng `npx vitest run` hay chạy Vitest 5 bên trong `agy-fast run_checks`/`apply_edits(verify)` vì gây lỗi `Cannot read properties of undefined (reading 'config')`). Chạy targeted `< 1s`.
 
 ## 3. Quy Chuẩn Kiểm Chứng & Phát Hành Bản Tin Chuyên Trang Mô Phỏng Lâm Sàng
 - **Tần suất chuẩn:** **1 tuần / 1 số** vào **08:00 sáng Thứ 7 hàng tuần** (`scripts/run_simulation_digest.bat` / `scripts/simulation_digest_cron.ts`).

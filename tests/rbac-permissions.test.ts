@@ -139,4 +139,40 @@ describe('RBAC Matrix & Multi-Role Privilege Resolution', () => {
     expect(canPerform(hanhChinhUser, 'manage_rooms')).toBe(true);
     expect(canPerform(lecturerUser, 'manage_rooms')).toBe(false);
   });
+
+  it('create_sim_class permission allows HANH_CHINH role and unit to create new simulation classes', () => {
+    const hanhChinhRoleUser: UserRecord = {
+      user_id: 'U-HC-01',
+      email: 'thuyntt.ttmpls@pnt.edu.vn',
+      ho_ten: 'Nguyễn Thị Thu Thủy',
+      vai_tro: [ROLES.HANH_CHINH],
+      don_vi: 'HANH_CHINH',
+      bo_mon_id: '',
+      co_so: 'HH',
+      la_nguoi_ngoai: false,
+      kich_hoat: true,
+    };
+    const hanhChinhHeadUser: UserRecord = {
+      user_id: 'U-HC-HEAD',
+      email: 'truonghc@pnt.edu.vn',
+      ho_ten: 'Trưởng đơn vị Hành chính',
+      vai_tro: [ROLES.TRUONG_DON_VI],
+      don_vi: 'HANH_CHINH',
+      bo_mon_id: '',
+      co_so: 'HH',
+      la_nguoi_ngoai: false,
+      kich_hoat: true,
+    };
+    const inactiveHanhChinh: UserRecord = {
+      ...hanhChinhRoleUser,
+      user_id: 'U-HC-OFF',
+      kich_hoat: false,
+    };
+
+    expect(canPerform(hanhChinhRoleUser, 'create_sim_class')).toBe(true);
+    expect(canPerform(hanhChinhHeadUser, 'create_sim_class')).toBe(true);
+    expect(canPerform(inactiveHanhChinh, 'create_sim_class')).toBe(false);
+    expect(DEFAULT_RBAC_MATRIX[ROLES.HANH_CHINH][APP_MODULES.LOP_MO_PHONG]).toBe('WRITE');
+    expect(canAccessModule(hanhChinhRoleUser, APP_MODULES.LOP_MO_PHONG, 'WRITE')).toBe(true);
+  });
 });
