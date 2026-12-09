@@ -172,6 +172,9 @@ describe('RBAC Matrix & Multi-Role Privilege Resolution', () => {
     expect(canPerform(hanhChinhRoleUser, 'create_sim_class')).toBe(true);
     expect(canPerform(hanhChinhHeadUser, 'create_sim_class')).toBe(true);
     expect(canPerform(inactiveHanhChinh, 'create_sim_class')).toBe(false);
+    expect(canPerform(hanhChinhRoleUser, 'respond_sim_confirmation')).toBe(true);
+    expect(canPerform(hanhChinhHeadUser, 'respond_sim_confirmation')).toBe(true);
+    expect(canPerform(inactiveHanhChinh, 'respond_sim_confirmation')).toBe(false);
     expect(DEFAULT_RBAC_MATRIX[ROLES.HANH_CHINH][APP_MODULES.LOP_MO_PHONG]).toBe('WRITE');
     expect(canAccessModule(hanhChinhRoleUser, APP_MODULES.LOP_MO_PHONG, 'WRITE')).toBe(true);
   });

@@ -124,6 +124,7 @@ export default function SimClassesPage() {
   const canReviewTech = canPerform(user, 'review_sim_class_tech') || canPerform(user, 'review_sim_class');
   const canReviewAdmin = canPerform(user, 'review_sim_class_admin');
   const canSendReminder = canPerform(user, 'send_sim_reminder');
+  const canRespondConfirmation = canPerform(user, 'respond_sim_confirmation');
   const canApproveLate = canPerform(user, 'approve_late_sim_class');
 
   const userMap = useMemo(() => new Map(db.Users.map((u) => [u.user_id, u])), [db.Users]);
@@ -762,8 +763,8 @@ export default function SimClassesPage() {
                       </button>
                     )}
 
-                    {/* Nút Xác nhận hoặc Điều chỉnh cho Bộ môn */}
-                    {(user.user_id === sc.nguoi_dang_ky || user.bo_mon_id === sc.bo_mon_id || user.vai_tro.includes(ROLES.DAU_MOI_BO_MON) || user.vai_tro.includes(ROLES.ADMIN)) && (
+                    {/* Nút Xác nhận hoặc Điều chỉnh cho Bộ môn / Hành chính xác nhận hộ */}
+                    {canRespondConfirmation && (canViewAllSimClasses(user) || user.user_id === sc.nguoi_dang_ky || user.bo_mon_id === sc.bo_mon_id) && (
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => {

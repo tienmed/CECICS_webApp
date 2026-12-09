@@ -493,4 +493,51 @@ describe('Quy trình Đăng ký Lớp Mô phỏng & Phê duyệt Song song (3 M�
     expect(created.duyet_hanh_chinh).toBe('Chờ');
     expect(created.duyet_ky_thuat).toBe('Chờ');
   });
+
+  it('11. Nhân sự Hành chính có quyền xác nhận hoặc đề nghị điều chỉnh kế hoạch lớp mô phỏng thay Bộ môn', () => {
+    const store = createInMemoryStore();
+    const targetSimId = 'MP-2026-0004'; // Phiếu của BM-CDHA
+
+    // Nhân sự Hành chính thuần (thuyntt.ttmpls@pnt.edu.vn) xác nhận giữ nguyên thay Bộ môn
+    const confirmed = executeAction(
+      store,
+      'respondSimClassConfirmation',
+      {
+        sim_id: targetSimId,
+        response_type: 'Giữ nguyên',
+        phan_hoi_bo_mon: 'Hành chính xác nhận giữ nguyên kế hoạch theo phản hồi điện thoại của Bộ môn CĐHA.',
+      },
+      'thuyntt.ttmpls@pnt.edu.vn',
+      fixedNow
+    ).data as SimClassRecord;
+
+    expect(confirmed.trang_thai).toBe('Đã chốt giữ nguyên');
+    expect(confirmed.phan_hoi_bo_mon).toContain('Hành chính xác nhận giữ nguyên');
+
+    // Kỹ thuật thuần (không kiêm HANH_CHINH) không có quyền respond_sim_confirmation -> bị chặn FORBIDDEN
+    store.append('Users', {
+      user_id: 'U-KT-PURE',
+      email: 'ktv.pure@pnt.edu.vn',
+      ho_ten: 'Kỹ thuật viên thuần',
+      vai_tro: ['KY_THUAT'],
+      don_vi: 'KY_THUAT',
+      co_so: 'HH',
+      bo_mon_id: '',
+      la_nguoi_ngoai: false,
+      kich_hoat: true,
+    });
+    expect(() =>
+      executeAction(
+        store,
+        'respondSimClassConfirmation',
+        {
+          sim_id: targetSimId,
+          response_type: 'Giữ nguyên',
+          phan_hoi_bo_mon: 'KTV thuần thử xác nhận hộ',
+        },
+        'ktv.pure@pnt.edu.vn',
+        fixedNow
+      )
+    ).toThrowError(DomainError);
+  });
 });

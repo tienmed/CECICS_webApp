@@ -1325,6 +1325,9 @@ export function executeAction(
     }
 
     case 'respondSimClassConfirmation': {
+      if (!canPerform(actor, 'respond_sim_confirmation')) {
+        throw new DomainError('FORBIDDEN', 'Bạn không có quyền xác nhận hoặc điều chỉnh kế hoạch lớp mô phỏng.');
+      }
       const sim_id = String(payload.sim_id || '');
       const response_type = String(payload.response_type || 'Giữ nguyên'); // 'Giữ nguyên' | 'Điều chỉnh'
       const phan_hoi = String(payload.phan_hoi_bo_mon || '').trim();

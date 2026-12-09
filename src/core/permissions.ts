@@ -138,7 +138,11 @@ export function canPerform(user: UserRecord | null | undefined, action: Permissi
         (hasRole(user, ROLES.TRUONG_DON_VI) && user.don_vi === UNITS.HANH_CHINH) ||
         hasRole(user, ROLES.LANH_DAO);
     case 'respond_sim_confirmation':
-      return hasAnyRole(user, [ROLES.DAU_MOI_BO_MON, ROLES.GIANG_VIEN, ROLES.DAO_TAO]);
+      return (
+        hasAnyRole(user, [ROLES.DAU_MOI_BO_MON, ROLES.GIANG_VIEN, ROLES.DAO_TAO, ROLES.HANH_CHINH]) ||
+        (hasRole(user, ROLES.TRUONG_DON_VI) && user.don_vi === UNITS.HANH_CHINH) ||
+        user.don_vi === UNITS.HANH_CHINH
+      );
     case 'approve_late_sim_class':
       return (hasRole(user, ROLES.TRUONG_DON_VI) && user.don_vi === UNITS.KY_THUAT) || hasRole(user, ROLES.LANH_DAO);
     case 'confirm_incident_impact':
