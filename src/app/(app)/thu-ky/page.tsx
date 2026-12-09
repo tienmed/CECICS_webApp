@@ -11,6 +11,13 @@ import {
 } from '@/lib/markdown-word';
 import type { MinutesDocxProfile } from '@/lib/vietnamese-docx-builder';
 import type { MeetingMinutesRecord, MeetingTaskRecord } from '@/core/types';
+import {
+  isAudioFile,
+  formatFileSize,
+  transcribeAudioFileInBrowser,
+  parseApiResponseSafely,
+  VERCEL_SAFE_PAYLOAD_BYTES,
+} from '@/lib/audio-transcriber';
 import officialStaffList from '../../../../data/cecics_official_staff.json';
 
 interface ActionItem {
@@ -35,6 +42,8 @@ export default function ThuKyPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [ghiChuTay, setGhiChuTay] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processingStage, setProcessingStage] = useState('');
+  const [processingProgress, setProcessingProgress] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
 
   // State kết quả biên bản đang soạn
@@ -143,6 +152,11 @@ export default function ThuKyPage() {
     }
   };
 
+  // Xóa 1 tệp khỏi danh sách đã chọn
+  const handleRemoveFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
   // Gửi tạo biên bản
   const handleGenerateMinutes = async () => {
     if (files.length === 0 && !ghiChuTay.trim()) {
@@ -152,24 +166,95 @@ export default function ThuKyPage() {
 
     setErrorMessage('');
     setIsProcessing(true);
+    setProcessingStage('Đang chuẩn bị dữ liệu cuộc họp...');
+    setProcessingProgress(null);
 
     try {
+      const audioFiles = files.filter((f) => isAudioFile(f));
+      const nonAudioFiles = files.filter((f) => !isAudioFile(f));
+
+      // Kiểm tra giới hạn payload Vercel (4.5 MB) cho các tệp tài liệu không phải ghi âm
+      const nonAudioTotalBytes = nonAudioFiles.reduce((sum, f) => sum + f.size, 0);
+      if (nonAudioTotalBytes > VERCEL_SAFE_PAYLOAD_BYTES) {
+        throw new Error(
+          `Tổng dung lượng tệp tài liệu (Word/Excel/Ảnh) là ${formatFileSize(nonAudioTotalBytes)}, vượt giới hạn tải lên của máy chủ (4.0 MB). Vui lòng nén ảnh hoặc tách bớt tệp.`
+        );
+      }
+
+      // 1. Với tệp ghi âm (.mp3, .wav, .m4a...): tách đoạn và nhận dạng giọng nói trực tiếp qua cụm GPU nội viện Tầng 1 (Qwen3-ASR)
+      //    để không bị lỗi 413 Request Entity Too Large trên Vercel.
+      const audioTranscripts: Array<{
+        name: string;
+        size: number;
+        transcript: string;
+        chunksProcessed: number;
+        totalChunks: number;
+        failedChunks: number;
+        durationSeconds: number;
+        model: string;
+      }> = [];
+
+      for (let i = 0; i < audioFiles.length; i++) {
+        const audioFile = audioFiles[i];
+        setProcessingStage(
+          `Đang xử lý tệp ghi âm ${i + 1}/${audioFiles.length}: ${audioFile.name} (${formatFileSize(audioFile.size)})...`
+        );
+        setProcessingProgress(0);
+
+        const asrResult = await transcribeAudioFileInBrowser(audioFile, {
+          onProgress: (p) => {
+            setProcessingStage(p.message);
+            setProcessingProgress(p.percent);
+          },
+        });
+
+        audioTranscripts.push({
+          name: asrResult.fileName,
+          size: asrResult.size,
+          transcript: asrResult.transcript,
+          chunksProcessed: asrResult.chunksProcessed,
+          totalChunks: asrResult.totalChunks,
+          failedChunks: asrResult.failedChunks,
+          durationSeconds: asrResult.durationSeconds,
+          model: asrResult.model,
+        });
+      }
+
+      // 2. Gửi nội dung đã bóc băng + các tệp văn bản nhỏ sang API tạo biên bản chuẩn hành chính
+      setProcessingStage('Đang tổng hợp biên bản hành chính 4 phần bằng AI nội viện PNT Gemma 4...');
+      setProcessingProgress(null);
+
       const formData = new FormData();
       formData.append('tieu_de', tieuDe);
       formData.append('ghi_chu_tay', ghiChuTay);
-      files.forEach((f) => formData.append('files', f));
+      nonAudioFiles.forEach((f) => formData.append('files', f));
+      if (audioTranscripts.length > 0) {
+        formData.append('audio_transcripts', JSON.stringify(audioTranscripts));
+      }
 
       const res = await fetch('/api/meeting-minutes', {
         method: 'POST',
         body: formData,
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        throw new Error(json.error || 'Xảy ra sự cố khi gọi AI xử lý biên bản.');
+      const parsed = await parseApiResponseSafely<{
+        ok?: boolean;
+        error?: string;
+        data?: {
+          noi_dung_md?: string;
+          action_items?: ActionItem[];
+          ngay_hop: string;
+          chu_tri: string;
+          thu_ky: string;
+          thanh_phan: string[];
+        };
+      }>(res);
+
+      if (!parsed.ok || !parsed.data?.ok || !parsed.data.data) {
+        throw new Error(parsed.error || parsed.data?.error || 'Xảy ra sự cố khi gọi AI xử lý biên bản.');
       }
 
-      const d = json.data;
+      const d = parsed.data.data;
       setGeneratedMd(d.noi_dung_md || '');
       setActionItems(d.action_items || []);
       setMeetingMeta({
@@ -182,6 +267,8 @@ export default function ThuKyPage() {
       setErrorMessage(err instanceof Error ? err.message : 'Có lỗi xảy ra khi tạo biên bản.');
     } finally {
       setIsProcessing(false);
+      setProcessingStage('');
+      setProcessingProgress(null);
     }
   };
 
@@ -467,11 +554,31 @@ export default function ThuKyPage() {
                     <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
                       {files.map((f, i) => (
                         <div
-                          key={i}
-                          className="flex items-center justify-between text-xs bg-slate-100 px-2.5 py-1.5 rounded text-slate-700"
+                          key={`${f.name}-${i}`}
+                          className="flex items-center justify-between gap-2 text-xs bg-slate-100 px-2.5 py-1.5 rounded text-slate-700"
                         >
-                          <span className="truncate max-w-[200px] font-mono">{f.name}</span>
-                          <span className="text-slate-500 text-[11px]">{(f.size / 1024).toFixed(0)} KB</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate max-w-[180px] font-mono" title={f.name}>
+                              {f.name}
+                            </span>
+                            {isAudioFile(f) && (
+                              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">
+                                Audio ASR
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-slate-500 text-[11px]">{formatFileSize(f.size)}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFile(i)}
+                              disabled={isProcessing}
+                              title="Gỡ tệp này"
+                              className="text-slate-400 hover:text-rose-600 font-bold leading-none px-1 disabled:opacity-40"
+                            >
+                              ×
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -592,11 +699,21 @@ export default function ThuKyPage() {
               </div>
 
               {isProcessing && (
-                <div className="py-20 text-center space-y-3">
+                <div className="py-16 text-center space-y-3 max-w-md mx-auto">
                   <div className="animate-spin text-4xl">⚙️</div>
-                  <p className="text-sm font-medium text-slate-700">Đang đọc dữ liệu tệp và tổng hợp biên bản...</p>
+                  <p className="text-sm font-medium text-slate-700">
+                    {processingStage || 'Đang đọc dữ liệu tệp và tổng hợp biên bản...'}
+                  </p>
+                  {processingProgress !== null && (
+                    <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                      <div
+                        className="bg-teal-600 h-2 transition-all duration-300"
+                        style={{ width: `${Math.min(100, Math.max(5, processingProgress))}%` }}
+                      />
+                    </div>
+                  )}
                   <p className="text-xs text-slate-500">
-                    AI PNT Gemma 4 đang cấu trúc hóa 4 phần: Thông tin chung, Nội dung, Kết luận, Bảng phân công.
+                    Ghi âm dung lượng lớn được tự động tách đoạn và bóc băng trực tiếp trên cụm GPU nội viện (Qwen3-ASR), sau đó AI PNT Gemma 4 tổng hợp thành biên bản chuẩn hành chính.
                   </p>
                 </div>
               )}

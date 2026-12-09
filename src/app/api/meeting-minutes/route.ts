@@ -9,6 +9,33 @@ import {
   saveStoredMeetingTasks,
 } from '@/lib/meeting-storage';
 
+export const maxDuration = 60;
+
+interface ClientAudioTranscript {
+  name: string;
+  size?: number;
+  transcript: string;
+  chunksProcessed?: number;
+  totalChunks?: number;
+  failedChunks?: number;
+  durationSeconds?: number;
+  model?: string;
+}
+
+const MAX_AI_INPUT_CHARS = 24000;
+
+function trimSourceForAi(source: string): string {
+  if (source.length <= MAX_AI_INPUT_CHARS) return source;
+  const headLen = 15000;
+  const tailLen = MAX_AI_INPUT_CHARS - headLen;
+  const omitted = source.length - MAX_AI_INPUT_CHARS;
+  return (
+    source.slice(0, headLen) +
+    `\n\n[... ĐÃ RÚT GỌN ${omitted} KÝ TỰ GIỮA BẢN GHI ĐỂ ĐẢM BẢO NGỮ CẢNH AI ...]\n\n` +
+    source.slice(source.length - tailLen)
+  );
+}
+
 export async function GET() {
   try {
     const minutes = getStoredMeetingMinutes();
@@ -87,10 +114,54 @@ export async function POST(req: NextRequest) {
       if (manualNotes && typeof manualNotes === 'string' && manualNotes.trim()) {
         rawTexts.push(`--- GHI CHÚ BỔ SUNG CỦA THƯ KÝ ---\n${manualNotes.trim()}`);
       }
+
+      const audioTranscriptsRaw = formData.get('audio_transcripts');
+      if (audioTranscriptsRaw && typeof audioTranscriptsRaw === 'string') {
+        try {
+          const parsedTranscripts = JSON.parse(audioTranscriptsRaw) as ClientAudioTranscript[];
+          if (Array.isArray(parsedTranscripts)) {
+            for (const item of parsedTranscripts) {
+              if (!item || typeof item.name !== 'string') continue;
+              fileSummaries.push({
+                name: item.name,
+                type: 'audio',
+                size: Number(item.size) || 0,
+              });
+              const cleanText = (item.transcript || '').trim();
+              if (cleanText) {
+                const metaParts: string[] = [];
+                if (item.totalChunks && item.totalChunks > 1) {
+                  metaParts.push(`${item.chunksProcessed ?? item.totalChunks}/${item.totalChunks} đoạn`);
+                }
+                if (item.model) metaParts.push(item.model);
+                const metaNote = metaParts.length > 0 ? ` [${metaParts.join(' · ')}]` : '';
+                rawTexts.push(
+                  `--- TẬP TIN GHI ÂM (BÓC BĂNG AI${metaNote}): ${item.name} ---\n${cleanText}`
+                );
+              } else {
+                rawTexts.push(
+                  `--- TẬP TIN GHI ÂM: ${item.name} ---\n[Không nhận dạng được lời nói rõ ràng trong tệp ghi âm]`
+                );
+              }
+            }
+          }
+        } catch {
+          // Bỏ qua nếu JSON audio_transcripts không hợp lệ
+        }
+      }
     } else {
       const body = await req.json();
       if (body.tieu_de) meetingTitle = body.tieu_de;
       if (body.noi_dung) rawTexts.push(body.noi_dung);
+      if (Array.isArray(body.audio_transcripts)) {
+        for (const item of body.audio_transcripts as ClientAudioTranscript[]) {
+          if (!item || typeof item.name !== 'string') continue;
+          fileSummaries.push({ name: item.name, type: 'audio', size: Number(item.size) || 0 });
+          if (item.transcript?.trim()) {
+            rawTexts.push(`--- TẬP TIN GHI ÂM (BÓC BĂNG AI): ${item.name} ---\n${item.transcript.trim()}`);
+          }
+        }
+      }
       if (body.ghi_chu_tay) rawTexts.push(`--- GHI CHÚ THƯ KÝ ---\n${body.ghi_chu_tay}`);
     }
 
@@ -158,7 +229,7 @@ CUỐI CÙNG, BẮT BUỘC TRẢ VỀ KHỐI JSON NẰM TRONG CẶP THẺ \`\`\`
 
     const userPrompt = `Tên cuộc họp: ${meetingTitle}\n` +
       `Người ghi nhận: ${user.ho_ten} (${user.email})\n\n` +
-      `DỮ LIỆU ĐẦU VÀO TỔNG HỢP TỪ CÁC TẬP TIN & GHI CHÚ:\n${combinedSource}`;
+      `DỮ LIỆU ĐẦU VÀO TỔNG HỢP TỪ CÁC TẬP TIN & GHI CHÚ:\n${trimSourceForAi(combinedSource)}`;
 
     let aiMarkdown = '';
     let extractedData: {
@@ -184,7 +255,7 @@ CUỐI CÙNG, BẮT BUỘC TRẢ VỀ KHỐI JSON NẰM TRONG CẶP THẺ \`\`\`
           max_tokens: 2500,
           temperature: 0.2,
         }),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(50000),
       });
 
       if (aiRes.ok) {
@@ -230,7 +301,7 @@ CUỐI CÙNG, BẮT BUỘC TRẢ VỀ KHỐI JSON NẰM TRONG CẶP THẺ \`\`\`
 ${fileSummaries.length > 0 ? fileSummaries.map((f, i) => `${i + 1}. Tệp tài liệu: **${f.name}** (${f.type.toUpperCase()})`).join('\n') : '- Không có tệp đính kèm.'}
 
 Trích nguyên văn nội dung đầu vào (chờ thư ký biên tập):
-${combinedSource.slice(0, 1500)}${combinedSource.length > 1500 ? '\n...[CẦN BỔ SUNG: xem phần còn lại trong tài liệu gốc]' : ''}
+${combinedSource.slice(0, 12000)}${combinedSource.length > 12000 ? '\n...[CẦN BỔ SUNG: xem phần còn lại trong tài liệu gốc]' : ''}
 
 ### 2. Đề xuất chưa chốt / Ý kiến còn khác biệt
 - [CẦN BỔ SUNG: các đề xuất chưa thống nhất hoặc ý kiến phản biện]
