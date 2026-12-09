@@ -32,12 +32,13 @@
 
 ## 4. Quy Chuẩn Lịch Tự Động Đa Máy (Single Scheduler & Chống Gửi Trùng)
 - **Nguyên tắc 1 máy chính duy nhất (Single Scheduler Source of Truth):**
-  - Toàn bộ 4 tác vụ gửi email định kỳ (`CECICS_EOffice_DailyReport` 07:00 hằng ngày, `CECICS_EmailSchedule_Crawl_T567` 17:00 T5–T7, `CECICS_SimulationDigest_Weekly` 08:00 T7, `CECICS_EmailSchedule_Preview_Sun` 08:00 CN) chỉ được bật trên **duy nhất 1 máy local chính** qua Windows Task Scheduler.
-  - Bắt buộc tắt/xóa trên `cron-job.org` và vô hiệu hóa trên các máy Windows khác dùng chung OneDrive để triệt tiêu nguy cơ gửi trùng email từ `cecics@pnt.edu.vn`.
-  - Google Apps Script triggers (`triggerSyncRsvp`, `triggerDailyChecks` trong `apps-script/src/triggers.js`) chạy độc lập, không trùng lặp với 4 tác vụ này.
+  - Toàn bộ 4 tác vụ gửi email định kỳ (`CECICS_EOffice_DailyReport` 07:00 hằng ngày, `CECICS_EmailSchedule_Crawl_T567` 17:00 T5–T7, `CECICS_SimulationDigest_Weekly` 08:00 T7, `CECICS_EmailSchedule_Preview_Sun` 08:00 CN) **CHỈ ĐƯỢC CHẠY trên máy chủ lịch chính khai báo tại `scripts/scheduler_host.json` (`primaryHost: "DESKTOP-SAV3ME1"`)**.
+  - **Cơ chế tự động chặn & xóa schedule trên máy phụ:** Cả 4 file `scripts/run_*.bat` đều gọi `scripts/guard_primary_scheduler.bat` trước khi thực thi. Nếu chạy trên máy có `%COMPUTERNAME% != primaryHost`, guard sẽ **hủy ngay (không gửi email)** và **tự động xóa cả 4 task `CECICS_*`** khỏi Windows Task Scheduler của máy phụ đó (ghi vết tại `public/reports/scheduler_guard.log`).
+  - **Quy tắc cho Agent khi mở phiên trên máy phụ:** Nếu phát hiện máy hiện tại có `%COMPUTERNAME% != primaryHost` trong `scripts/scheduler_host.json` mà tồn tại bất kỳ task `CECICS_*` nào trong Task Scheduler, **chạy ngay `powershell -ExecutionPolicy Bypass -File scripts/setup_cecics_scheduler.ps1`** để tự động xóa sạch các task trùng trên máy phụ.
+  - Bắt buộc tắt/xóa trên `cron-job.org`; Google Apps Script triggers (`triggerSyncRsvp`, `triggerDailyChecks` trong `apps-script/src/triggers.js`) chạy độc lập, không trùng lặp với 4 tác vụ này.
 - **Chuẩn cấu hình chạy ngầm khi khóa/tắt màn hình (Windows Task Scheduler):**
-  - Bọc gọi file `.bat` qua `wscript.exe //B //NoLogo "%LOCALAPPDATA%\CECICS_Tasks\run_hidden.vbs"` (0 chớp cửa sổ console).
-  - Dùng `LogonType Interactive` (giữ Windows DPAPI cho cookie phiên Playwright E-Office), bật `WakeToRun`, `StartWhenAvailable`, `MultipleInstances IgnoreNew`, và bật AC Wake Timers (`powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1`).
+  - Cài đặt chuẩn bằng `scripts/setup_cecics_scheduler.ps1`: bọc gọi file `.bat` qua `wscript.exe //B //NoLogo "<repo>\scripts\run_hidden_task.vbs" "<bat>"` (0 chớp cửa sổ console, tuân thủ `[P0-NO-CONSOLE-FLASH]`).
+  - Dùng `LogonType Interactive` (giữ Windows DPAPI cho cookie phiên Playwright E-Office và chạy ngầm khi Lock Screen `Win+L`), bật `WakeToRun`, `StartWhenAvailable`, `AllowStartIfOnBatteries`, `MultipleInstances IgnoreNew`.
 - **Xử lý lỗi `ProcessSingleton / lockfile (0x20)` của E-Office Playwright:**
   - Nguyên nhân thường do mở 2 phiên `login_eoffice_session.bat` sát nhau hoặc tiến trình Chromium trước đang flush thư mục `%LOCALAPPDATA%\cecics-eoffice-session`.
   - Trước khi đăng nhập lại, kiểm tra không còn tiến trình giữ khóa và chạy kiểm chứng `python scripts/eoffice_daily_report.py --dry-run --hours=168 --no-local-ai` để xác nhận phiên đã hợp lệ.

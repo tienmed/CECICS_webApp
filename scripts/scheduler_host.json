@@ -1,0 +1,11 @@
+{
+  "primaryHost": "DESKTOP-SAV3ME1",
+  "updatedAt": "2026-12-09T19:57:00+07:00",
+  "tasks": [
+    "CECICS_EOffice_DailyReport",
+    "CECICS_EmailSchedule_Crawl_T567",
+    "CECICS_SimulationDigest_Weekly",
+    "CECICS_EmailSchedule_Preview_Sun"
+  ],
+  "enforceAutoCleanupOnOtherHosts": true
+}
