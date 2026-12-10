@@ -47,3 +47,12 @@
 - Ở chế độ `DATA_MODE=sheets`, mọi mutation (`src/lib/repository.ts` → `invokeGasAction`) thực thi trong **Google Apps Script (`CECICS_CORE.executeAction`)** từ bundle `apps-script/dist/ALL_IN_ONE_CODE.js`.
 - Mỗi khi chỉnh sửa `src/core/permissions.ts` hoặc `src/core/mutations.ts`: **bắt buộc chạy `node apps-script/build.mjs`** để đóng gói lại `apps-script/dist/ALL_IN_ONE_CODE.js` và nhắc người dùng cập nhật lên Apps Script Editor (**Deploy → Manage deployments → Edit → New version → Deploy**) để tránh lỗi lệch quyền giữa Frontend và GAS (`403 FORBIDDEN`).
 - Khi viết unit test với in-memory store (`createInMemoryStore`), dùng `store.append(...)` (không có `store.insert`).
+- **Xử lý lỗi `Apps Script trả lỗi HTTP 500` ở bước `302 -> macros/echo` (Chống tạo trùng dữ liệu):**
+  - `invokeGasAction` (`src/lib/gas-client.ts`) bắt buộc tách 2 bước: `POST` với `redirect: 'manual'` → nếu nhận `302` kèm `Location` (`script.googleusercontent.com/macros/echo`) thì **chỉ retry tối đa 3 lần ở bước `GET` `Location`** (idempotent, **tuyệt đối không retry `POST`**).
+  - `runAction` (`src/lib/repository.ts`) bắt buộc gọi `invalidateSheetsCache()` trong khối `finally` để giao diện không giữ cache cũ ẩn mất bản ghi vừa ghi.
+  - Khi người dùng báo lỗi `Apps Script trả lỗi HTTP 500`, bắt buộc kiểm tra tab đích (`SimClasses`, `AuditLog`, `Notifications`) trên Google Sheets trước khi kết luận thất bại và nhắc người dùng bấm **"Làm mới"** để tránh gửi trùng.
+
+## 6. Hợp Nhất Buổi Mô Phỏng & Gán Nhanh Phòng / KTV Trên `/lich-giang`
+- Bảng **Danh sách buổi học** tại `src/app/(app)/lich-giang/page.tsx` bắt buộc hợp nhất cả `db.Sessions` và các buổi mô phỏng đã lên lịch (`activeSimSessions(sc)` từ `db.SimClasses`, lọc theo `canViewSimClass`) để Hành chính / Kỹ thuật theo dõi và gán phòng + KTV trực tiếp trong cùng một lịch tuần.
+- Khi gán nhanh Phòng & KTV cho buổi mô phỏng từ `/lich-giang`, bắt buộc dùng action riêng **`assignSimSessionRoomKtv`** (đã khai báo ở `src/core/mutations.ts` và `ALLOWED_ACTIONS` trong `src/app/api/actions/route.ts`) thay vì `reviewSimClassTech` — tránh ghi đè/xóa trắng `SimClassEquipment` đã gán trước đó.
+- Lưu ý schema: `SimClassRecord` dùng trường `doi_tuong_hoc_vien` (không phải `doi_tuong`), và `ActionError` (`src/components/AppProvider.tsx`) dùng `err.error` (không phải `err.message`).
