@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { computeDashboardMetrics } from '@/core/analytics';
+import { computeDashboardMetrics, isEscalationActive } from '@/core/analytics';
 import { type PeriodKind, sanitizeLegacyIsoText, todayVnYmd } from '@/core/time';
 import { ROLES, UNITS } from '@/core/types';
 import { useApp } from '@/components/AppProvider';
@@ -211,13 +211,13 @@ export default function DashboardPage() {
             </Link>
           }
         >
-          {db.Escalations.filter((e) => e.trang_thai === 'Đang mở').length === 0 ? (
+          {db.Escalations.filter((e) => isEscalationActive(e, db)).length === 0 ? (
             <div className="py-8 text-center text-sm text-emerald-700 bg-emerald-50/50 rounded-lg">
               ✅ Không có điểm nghẽn nào đang leo thang.
             </div>
           ) : (
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
-              {db.Escalations.filter((e) => e.trang_thai === 'Đang mở').map((esc) => (
+              {db.Escalations.filter((e) => isEscalationActive(e, db)).map((esc) => (
                 <div key={esc.esc_id} className="p-3 rounded-lg border border-red-200 bg-red-50/40">
                   <div className="flex items-center justify-between gap-2">
                     <Badge tone="red">{esc.loai}</Badge>

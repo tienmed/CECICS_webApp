@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { canPerform } from '@/core/permissions';
 import { suggestAvailableRooms } from '@/core/suggest';
-import { diffDaysYmd, formatVnDate, todayVnYmd } from '@/core/time';
+import { diffDaysYmd, formatVnDate, todayVnYmd, toVnDateTimeMs } from '@/core/time';
 import { parseSettings, ROOM_TYPES, type RoomRecord } from '@/core/types';
 import { useApp } from '@/components/AppProvider';
 import { Badge, Card, Modal, PageHeader } from '@/components/ui';
@@ -49,8 +49,11 @@ export default function RoomAssignmentPage() {
   const userMap = useMemo(() => new Map(db.Users.map((u) => [u.user_id, u])), [db.Users]);
 
   const queue = useMemo(() => {
+    const nowMs = Date.now();
     return db.Sessions.filter((s) => {
       if (s.trang_thai === 'Đã hủy' || s.room_id) return false;
+      const startMs = toVnDateTimeMs(s.ngay, s.gio_bd);
+      if (!Number.isNaN(startMs) && startMs <= nowMs) return false;
       const days = diffDaysYmd(today, s.ngay);
       if (days < 0) return false;
       return showAllFuture ? true : days <= settings.GAN_PHONG_TRUOC_NGAY;

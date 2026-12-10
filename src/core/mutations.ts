@@ -17,7 +17,7 @@ import { findEquipmentConflicts, findLecturerConflicts, findRoomConflicts, parse
 import { suggestAvailableRooms, suggestFreeLecturerSlots } from './suggest';
 import { canPerform, canViewAllSimClasses, canViewSimClass } from './permissions';
 import { addDaysYmd, dayOfWeekYmd, diffDaysYmd, formatVnDate, nowVnIso, parseTimeToMinutes, todayVnYmd, toVnDateTimeMs } from './time';
-import { detectPendingEscalations } from './analytics';
+import { detectPendingEscalations, isEscalationExpired } from './analytics';
 import {
   type SimSessionItem,
   activeSimSessions,
@@ -1916,31 +1916,38 @@ export function executeAction(
         }
       }
 
-      // 2. Tự động đóng các mục leo thang CHUA_GAN_PHONG của buổi học đã kết thúc trong quá khứ
+      // 2. Tự động đóng mọi mục leo thang đã qua hoặc đã được xử lý ([P0-CECICS-PAST-ALERTS-AUTO-EXPIRE])
       let autoClosedEscalations = 0;
       for (const esc of db.Escalations) {
-        if (esc.trang_thai === 'Đang mở' && esc.loai === 'CHUA_GAN_PHONG') {
-          const s = db.Sessions.find((x) => x.session_id === esc.doi_tuong_id);
-          // Nếu buổi không tồn tại, đã hủy, đã có phòng, hoặc thời gian bắt đầu đã diễn ra trong quá khứ
-          const isPastOrResolved =
-            !s ||
-            s.trang_thai === 'Đã hủy' ||
-            Boolean(s.room_id) ||
-            toVnDateTimeMs(s.ngay, s.gio_bd) <= now.getTime();
+        if (esc.trang_thai === 'Đã đóng' || esc.trang_thai === 'Đã xử lý') continue;
+        if (!isEscalationExpired(esc, db, now)) continue;
 
-          if (isPastOrResolved) {
-            store.update('Escalations', esc.esc_id, {
-              trang_thai: 'Đã đóng',
-              hanh_dong_ld: 'Tự động đóng',
-              y_kien: s?.room_id
-                ? 'Đã gán phòng thành công.'
-                : 'Tự động đóng: Buổi học đã diễn ra hoặc trong quá khứ.',
-              boi: actor.user_id,
-              luc: nowIso,
-            });
-            autoClosedEscalations++;
-          }
+        let autoReason = 'Tự động đóng: Sự kiện đã qua hoặc không còn giá trị cảnh báo.';
+        if (esc.loai === 'CHUA_GAN_PHONG') {
+          const s = db.Sessions.find((x) => x.session_id === esc.doi_tuong_id);
+          autoReason = s?.room_id
+            ? 'Đã gán phòng thành công.'
+            : 'Tự động đóng: Buổi học đã diễn ra hoặc trong quá khứ.';
+        } else if (esc.loai === 'LOP_TRE_TON_DONG') {
+          const sc = db.SimClasses.find((x) => x.sim_id === esc.doi_tuong_id);
+          autoReason =
+            sc && sc.trang_thai !== 'Cần xét đặc biệt'
+              ? `Tự động đóng: Lớp mô phỏng đã chuyển trạng thái (${sc.trang_thai}).`
+              : 'Tự động đóng: Lớp mô phỏng đã diễn ra hoặc trong quá khứ.';
+        } else if (esc.loai === 'THIET_BI_HONG') {
+          autoReason = 'Tự động đóng: Thiết bị đã được khắc phục hoặc không còn ở trạng thái hỏng.';
         }
+
+        const existingNote = (esc.y_kien || '').trim();
+        const hasExistingDirective = Boolean(existingNote && existingNote !== '.');
+        store.update('Escalations', esc.esc_id, {
+          trang_thai: 'Đã đóng',
+          hanh_dong_ld: hasExistingDirective ? esc.hanh_dong_ld : 'Tự động đóng',
+          y_kien: hasExistingDirective ? `${existingNote} (${autoReason})` : autoReason,
+          boi: hasExistingDirective ? esc.boi : actor.user_id,
+          luc: nowIso,
+        });
+        autoClosedEscalations++;
       }
 
       // 3. Tạo các mục leo thang mới

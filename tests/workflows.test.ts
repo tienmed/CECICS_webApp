@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeDashboardMetrics, detectPendingEscalations } from '@/core/analytics';
+import {
+  computeDashboardMetrics,
+  detectPendingEscalations,
+  isEscalationActive,
+  isEscalationCurrent,
+  isEscalationExpired,
+} from '@/core/analytics';
 import { DomainError, executeAction, type DataStore } from '@/core/mutations';
 import { evaluateLoginAccess } from '@/core/permissions';
 import { idFieldOf, type Rec, type TableName } from '@/core/schema';
@@ -247,6 +253,102 @@ describe('Luồng nghiệp vụ MVP CECICS', () => {
     });
     expect(metrics.summary.totalSessions).toBeGreaterThan(0);
     expect(metrics.roomUtilization.length).toBe(db.Rooms.length);
+  });
+
+  it('[P0-CECICS-PAST-ALERTS-AUTO-EXPIRE] sự kiện đã qua không còn giá trị cảnh báo và tự động đóng mọi trạng thái chưa đóng', () => {
+    const checkNow = new Date('2026-12-10T08:00:00+07:00');
+    const store = createMemoryStore(buildMockSeed(checkNow));
+    const db = store.getAll();
+
+    // Tạo 1 buổi học quá khứ (04/12/2026) chưa gán phòng + mục leo thang đã chỉ đạo (giống LT-2026-0005)
+    const baseSession = db.Sessions[0];
+    db.Sessions.push({
+      ...baseSession,
+      session_id: 'SES-PAST-ABI',
+      campus_id: 'HH',
+      ngay: '2026-12-04',
+      gio_bd: '13:30',
+      gio_kt: '17:00',
+      hoc_phan: 'Đánh giá thể chất và sức khỏe',
+      bai_giang: 'Đo huyết áp cổ chân cánh tay (ABI)',
+      lop: 'Y2024',
+      room_id: '',
+      trang_thai: 'Đã lên lịch',
+    });
+    const pastDirectedEsc = {
+      esc_id: 'LT-TEST-PAST-DIR',
+      loai: 'CHUA_GAN_PHONG' as const,
+      doi_tuong_id: 'SES-PAST-ABI',
+      don_vi: 'HANH_CHINH' as const,
+      ly_do: 'Buổi "Đánh giá thể chất và sức khỏe - Đo huyết áp cổ chân cánh tay (ABI)" ngày 04/12/2026 (13:30–17:00) còn 0 ngày nhưng chưa gán phòng.',
+      tao_luc: '2026-12-04T07:00:00+07:00',
+      trang_thai: 'Đã chỉ đạo' as const,
+      hanh_dong_ld: 'Phê duyệt',
+      y_kien: '.',
+      boi: 'U-AD-01',
+      luc: '2026-12-04T08:00:00+07:00',
+    };
+    db.Escalations.push(pastDirectedEsc);
+
+    // Tạo 1 buổi sáng nay (10/12/2026 07:00) đã qua giờ bắt đầu lúc 08:00
+    db.Sessions.push({
+      ...baseSession,
+      session_id: 'SES-TODAY-PAST-HR',
+      campus_id: 'HH',
+      ngay: '2026-12-10',
+      gio_bd: '07:00',
+      gio_kt: '09:00',
+      hoc_phan: 'Kỹ năng lâm sàng',
+      bai_giang: 'Khám tim',
+      lop: 'Y2024',
+      room_id: '',
+      trang_thai: 'Đã lên lịch',
+    });
+
+    // Tạo 1 lớp mô phỏng đăng ký trễ đã qua ngày (05/12/2026)
+    const baseSim = db.SimClasses[0];
+    db.SimClasses.push({
+      ...baseSim,
+      sim_id: 'MP-PAST-LATE',
+      campus_id: 'HH',
+      ngay: '2026-12-05',
+      gio_bd: '08:00',
+      gio_kt: '11:30',
+      noi_dung: 'Lớp mô phỏng quá khứ',
+      room_id: '',
+      dang_ky_tre: true,
+      trang_thai: 'Cần xét đặc biệt',
+      tao_luc: '2026-12-01T08:00:00+07:00',
+    });
+
+    // 1. Helper phải nhận diện hết hiệu lực ngay lập tức
+    expect(isEscalationExpired(pastDirectedEsc, db, checkNow)).toBe(true);
+    expect(isEscalationActive(pastDirectedEsc, db, checkNow)).toBe(false);
+    expect(isEscalationCurrent(pastDirectedEsc, db, checkNow)).toBe(false);
+
+    // 2. Detector không sinh cảnh báo mới cho buổi quá khứ, buổi đã qua giờ hôm nay, và lớp mô phỏng quá khứ
+    const pending = detectPendingEscalations(db, checkNow);
+    expect(pending.some((e) => e.doi_tuong_id === 'SES-PAST-ABI')).toBe(false);
+    expect(pending.some((e) => e.doi_tuong_id === 'SES-TODAY-PAST-HR')).toBe(false);
+    expect(pending.some((e) => e.doi_tuong_id === 'MP-PAST-LATE')).toBe(false);
+
+    // 3. runDailyChecks tự động đóng cả mục ở trạng thái "Đã chỉ đạo" khi buổi đã qua
+    executeAction(store, 'runDailyChecks', {}, 'bstien@pnt.edu.vn', checkNow);
+    const updatedPast = db.Escalations.find((e) => e.esc_id === 'LT-TEST-PAST-DIR')!;
+    expect(updatedPast.trang_thai).toBe('Đã đóng');
+    expect(updatedPast.y_kien).toContain('Tự động đóng');
+
+    // 4. Dashboard không đếm buổi đã qua giờ hôm nay vào unassignedRoomsInWindow / urgentUnassignedRooms
+    const metrics = computeDashboardMetrics(db, {
+      periodKind: 'month',
+      year: 2026,
+      periodIndex: 12,
+      campusId: 'ALL',
+      now: checkNow,
+    });
+    expect(metrics.summary.openEscalations).toBe(
+      db.Escalations.filter((e) => isEscalationActive(e, db, checkNow)).length
+    );
   });
 
   it('chỉ Admin mới được vào phân hệ Quản trị và phân quyền vai trò ADMIN cho người khác', () => {

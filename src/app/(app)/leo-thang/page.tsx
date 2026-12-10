@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { isEscalationCurrent, isEscalationExpired } from '@/core/analytics';
 import { canPerform } from '@/core/permissions';
 import { ESCALATION_ACTIONS, UNIT_LABELS, type EscalationRecord, type Unit } from '@/core/types';
 import { sanitizeLegacyIsoText } from '@/core/time';
@@ -12,19 +13,30 @@ export default function EscalationsPage() {
   const [selected, setSelected] = useState<EscalationRecord | null>(null);
   const [actionType, setActionType] = useState<string>('Chỉ đạo');
   const [comment, setComment] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
 
   const canResolve = canPerform(user, 'resolve_escalation');
   const userMap = useMemo(() => new Map(db.Users.map((u) => [u.user_id, u])), [db.Users]);
 
-  const sorted = useMemo(
-    () =>
-      db.Escalations.slice().sort((a, b) => {
-        if (a.trang_thai === 'Đang mở' && b.trang_thai !== 'Đang mở') return -1;
-        if (a.trang_thai !== 'Đang mở' && b.trang_thai === 'Đang mở') return 1;
-        return b.tao_luc.localeCompare(a.tao_luc);
-      }),
-    [db.Escalations]
-  );
+  const { activeEscalations, archivedEscalations } = useMemo(() => {
+    const now = new Date();
+    const active: EscalationRecord[] = [];
+    const archived: EscalationRecord[] = [];
+    for (const esc of db.Escalations) {
+      if (isEscalationCurrent(esc, db, now)) {
+        active.push(esc);
+      } else {
+        archived.push(esc);
+      }
+    }
+    active.sort((a, b) => {
+      if (a.trang_thai === 'Đang mở' && b.trang_thai !== 'Đang mở') return -1;
+      if (a.trang_thai !== 'Đang mở' && b.trang_thai === 'Đang mở') return 1;
+      return b.tao_luc.localeCompare(a.tao_luc);
+    });
+    archived.sort((a, b) => b.tao_luc.localeCompare(a.tao_luc));
+    return { activeEscalations: active, archivedEscalations: archived };
+  }, [db]);
 
   async function runChecksNow() {
     await execute('runDailyChecks', {}, 'Đã chạy quét kiểm tra leo thang và hết hạn đổi lịch.');
@@ -60,12 +72,14 @@ export default function EscalationsPage() {
       />
 
       <div className="space-y-3">
-        {sorted.length === 0 ? (
+        {activeEscalations.length === 0 ? (
           <Card>
-            <div className="py-10 text-center text-emerald-700">✅ Chưa có mục leo thang nào.</div>
+            <div className="py-10 text-center text-emerald-700">
+              ✅ Hiện không có cảnh báo nào còn hiệu lực.
+            </div>
           </Card>
         ) : (
-          sorted.map((esc) => {
+          activeEscalations.map((esc) => {
             const isOpen = esc.trang_thai === 'Đang mở';
             return (
               <div
@@ -85,7 +99,7 @@ export default function EscalationsPage() {
                       <Badge tone="teal">{UNIT_LABELS[esc.don_vi as Unit] || esc.don_vi}</Badge>
                     </div>
                     <p className="text-sm font-medium text-slate-900">{sanitizeLegacyIsoText(esc.ly_do)}</p>
-                    {esc.y_kien && (
+                    {esc.y_kien && esc.y_kien.trim() !== '.' && (
                       <div className="p-2.5 rounded-lg bg-slate-100 text-xs text-slate-800">
                         <strong>
                           {esc.hanh_dong_ld} ({userMap.get(esc.boi)?.ho_ten || esc.boi}):
@@ -100,7 +114,7 @@ export default function EscalationsPage() {
                       onClick={() => {
                         setSelected(esc);
                         setActionType('Chỉ đạo');
-                        setComment(esc.y_kien || '');
+                        setComment(esc.y_kien && esc.y_kien.trim() !== '.' ? esc.y_kien : '');
                       }}
                       className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shrink-0"
                     >
@@ -113,6 +127,55 @@ export default function EscalationsPage() {
           })
         )}
       </div>
+
+      {archivedEscalations.length > 0 && (
+        <div className="pt-2 border-t border-slate-200 space-y-3">
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900"
+          >
+            <span>{showArchived ? '▾' : '▸'}</span>
+            <span>
+              Lịch sử đã qua / đã đóng ({archivedEscalations.length}) — không còn giá trị cảnh báo
+            </span>
+          </button>
+
+          {showArchived && (
+            <div className="space-y-2.5">
+              {archivedEscalations.map((esc) => {
+                const expired = isEscalationExpired(esc, db);
+                return (
+                  <div
+                    key={esc.esc_id}
+                    className="bg-slate-50 rounded-xl border border-slate-200 p-4 opacity-80"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs text-slate-500">{esc.esc_id}</span>
+                        <Badge tone="slate">
+                          {expired && esc.trang_thai !== 'Đã đóng' ? 'Hết hiệu lực cảnh báo' : esc.trang_thai}
+                        </Badge>
+                        <Badge tone="slate">{esc.loai}</Badge>
+                        <Badge tone="teal">{UNIT_LABELS[esc.don_vi as Unit] || esc.don_vi}</Badge>
+                      </div>
+                      <p className="text-sm text-slate-600">{sanitizeLegacyIsoText(esc.ly_do)}</p>
+                      {esc.y_kien && esc.y_kien.trim() !== '.' && (
+                        <div className="p-2 rounded-lg bg-slate-100 text-xs text-slate-600">
+                          <strong>
+                            {esc.hanh_dong_ld} ({userMap.get(esc.boi)?.ho_ten || esc.boi}):
+                          </strong>{' '}
+                          {esc.y_kien}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <Modal open={Boolean(selected)} onClose={() => setSelected(null)} title={`Ý kiến Ban Lãnh đạo — ${selected?.esc_id || ''}`}>
         <form onSubmit={handleSubmit} className="space-y-4">

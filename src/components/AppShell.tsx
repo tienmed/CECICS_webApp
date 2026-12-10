@@ -4,7 +4,9 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
+import { isEscalationActive } from '@/core/analytics';
 import { canAccessAdminEoffice, canPerform, isAdmin } from '@/core/permissions';
+import { toVnDateTimeMs } from '@/core/time';
 import { ROLE_LABELS, type Role } from '@/core/types';
 import { useApp } from './AppProvider';
 
@@ -32,14 +34,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const unreadCount = myNotifs.filter((n) => !n.da_doc).length;
 
-  const openEscalations = db.Escalations.filter((e) => e.trang_thai === 'Đang mở').length;
+  const now = new Date();
+  const nowMs = now.getTime();
+  const openEscalations = db.Escalations.filter((e) => isEscalationActive(e, db, now)).length;
   const incomingSwaps = db.SwapRequests.filter(
     (sw) => sw.trang_thai === 'Chờ' && sw.den_gv === user.user_id
   ).length;
-  const pendingSims = db.SimClasses.filter(
-    (s) => s.trang_thai === 'Chờ rà soát' || s.trang_thai === 'Cần xét đặc biệt'
-  ).length;
-  const unassignedSessions = db.Sessions.filter((s) => s.trang_thai !== 'Đã hủy' && !s.room_id).length;
+  const pendingSims = db.SimClasses.filter((s) => {
+    if (s.trang_thai !== 'Chờ rà soát' && s.trang_thai !== 'Cần xét đặc biệt') return false;
+    const startMs = toVnDateTimeMs(s.ngay, s.gio_bd);
+    return Number.isNaN(startMs) || startMs > nowMs;
+  }).length;
+  const unassignedSessions = db.Sessions.filter((s) => {
+    if (s.trang_thai === 'Đã hủy' || s.room_id) return false;
+    const startMs = toVnDateTimeMs(s.ngay, s.gio_bd);
+    return Number.isNaN(startMs) || startMs > nowMs;
+  }).length;
 
   const navItems: NavItem[] = [
     { href: '/tong-quan', label: 'Tổng quan', icon: '📊', visible: true },

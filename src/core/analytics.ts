@@ -139,7 +139,8 @@ export function computeDashboardMetrics(
 ): DashboardMetrics {
   const settings = parseSettings(db.Settings);
   const period = getPeriodRange(opts.periodKind, opts.year, opts.periodIndex);
-  const today = todayVnYmd(opts.now);
+  const now = opts.now ?? new Date();
+  const today = todayVnYmd(now);
   const campusFilter = opts.campusId && opts.campusId !== 'ALL' ? opts.campusId : '';
 
   const inRange = (ymd: string) => ymd >= period.start && ymd <= period.end;
@@ -387,9 +388,12 @@ export function computeDashboardMetrics(
     }))
     .sort((a, b) => b.simClassCount - a.simClassCount);
 
-  // 5. Operational queues (live status relative to today)
+  // 5. Operational queues (live status relative to today; loại bỏ buổi đã qua giờ bắt đầu)
+  const nowMs = now.getTime();
   const upcomingNoRoom = db.Sessions.filter((s) => {
     if (s.trang_thai === 'Đã hủy' || s.room_id || !matchCampus(s.campus_id)) return false;
+    const startMs = toVnDateTimeMs(s.ngay, s.gio_bd);
+    if (!Number.isNaN(startMs) && startMs <= nowMs) return false;
     const days = diffDaysYmd(today, s.ngay);
     return days >= 0 && days <= settings.GAN_PHONG_TRUOC_NGAY;
   });
@@ -470,7 +474,7 @@ export function computeDashboardMetrics(
       lateSimPending,
       brokenEquipmentCount: eqFiltered.filter((e) => e.trang_thai === 'Hỏng').length,
       longBrokenEquipment,
-      openEscalations: db.Escalations.filter((e) => e.trang_thai === 'Đang mở').length,
+      openEscalations: db.Escalations.filter((e) => isEscalationActive(e, db, now)).length,
       pendingSwaps: db.SwapRequests.filter((sw) => sw.trang_thai === 'Chờ').length,
     },
     roomUtilization,
@@ -480,6 +484,76 @@ export function computeDashboardMetrics(
     techBalance,
     targetsComparison,
   };
+}
+
+function isReasonDateInPast(ly_do: string, now: Date): boolean {
+  const m = ly_do.match(/ngày\s+(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*\((\d{1,2}:\d{2}))?/i);
+  if (!m) return false;
+  const dd = m[1].padStart(2, '0');
+  const mm = m[2].padStart(2, '0');
+  const yyyy = m[3];
+  const time = m[4] || '23:59';
+  const ms = toVnDateTimeMs(`${yyyy}-${mm}-${dd}`, time);
+  return !Number.isNaN(ms) && ms <= now.getTime();
+}
+
+/**
+ * [P0-PAST-EVENTS-NO-ALERT-VALUE] / [P0-CECICS-PAST-ALERTS-AUTO-EXPIRE]
+ * Kiểm tra mục cảnh báo/leo thang đã hết hiệu lực cảnh báo chưa (sự kiện đã qua giờ bắt đầu,
+ * đã bị hủy, đã được giải quyết hoặc không còn tồn tại).
+ */
+export function isEscalationExpired(
+  esc: EscalationRecord,
+  db: DatabaseSnapshot,
+  now: Date = new Date()
+): boolean {
+  const nowMs = now.getTime();
+
+  if (esc.loai === 'CHUA_GAN_PHONG') {
+    const s = db.Sessions.find((x) => x.session_id === esc.doi_tuong_id);
+    if (!s) return true;
+    if (s.trang_thai === 'Đã hủy' || Boolean(s.room_id)) return true;
+    const startMs = toVnDateTimeMs(s.ngay, s.gio_bd);
+    if (!Number.isNaN(startMs) && startMs <= nowMs) return true;
+    return false;
+  }
+
+  if (esc.loai === 'LOP_TRE_TON_DONG') {
+    const sc = db.SimClasses.find((x) => x.sim_id === esc.doi_tuong_id);
+    if (!sc) return true;
+    if (sc.trang_thai !== 'Cần xét đặc biệt') return true;
+    const startMs = toVnDateTimeMs(sc.ngay, sc.gio_bd);
+    if (!Number.isNaN(startMs) && startMs <= nowMs) return true;
+    return false;
+  }
+
+  if (esc.loai === 'THIET_BI_HONG') {
+    const eq = db.Equipment.find((x) => x.equipment_id === esc.doi_tuong_id);
+    if (!eq || eq.trang_thai !== 'Hỏng') return true;
+    return false;
+  }
+
+  return isReasonDateInPast(esc.ly_do || '', now);
+}
+
+/** Cảnh báo đang ở trạng thái "Đang mở" và sự kiện vẫn còn hiệu lực cảnh báo. */
+export function isEscalationActive(
+  esc: EscalationRecord,
+  db: DatabaseSnapshot,
+  now: Date = new Date()
+): boolean {
+  if (esc.trang_thai !== 'Đang mở') return false;
+  return !isEscalationExpired(esc, db, now);
+}
+
+/** Cảnh báo còn nằm trong danh sách theo dõi hiện hành (chưa đóng/xử lý và chưa hết hạn). */
+export function isEscalationCurrent(
+  esc: EscalationRecord,
+  db: DatabaseSnapshot,
+  now: Date = new Date()
+): boolean {
+  if (esc.trang_thai === 'Đã đóng' || esc.trang_thai === 'Đã xử lý') return false;
+  return !isEscalationExpired(esc, db, now);
 }
 
 /**
@@ -545,6 +619,9 @@ export function detectPendingEscalations(
 
   for (const sc of db.SimClasses) {
     if (sc.trang_thai !== 'Cần xét đặc biệt') continue;
+    // Bỏ qua các lớp mô phỏng đã qua giờ bắt đầu (không còn giá trị cảnh báo)
+    const simStartMs = toVnDateTimeMs(sc.ngay, sc.gio_bd);
+    if (!Number.isNaN(simStartMs) && simStartMs <= nowMs) continue;
     const createdDay = sc.tao_luc.slice(0, 10);
     const waitingDays = diffDaysYmd(createdDay, today);
     if (
