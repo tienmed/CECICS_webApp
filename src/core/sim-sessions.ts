@@ -4,7 +4,7 @@
  * Lưu trữ nội bộ: ngày YYYY-MM-DD, giờ HH:mm.
  */
 import type { SimClassRecord } from './types';
-import { addDaysYmd, dayOfWeekYmd, formatVnDateWithDay, parseTimeToMinutes } from './time';
+import { addDaysYmd, dayOfWeekYmd, formatVnDateWithDay, parseTimeToMinutes, todayVnYmd, toVnDateTimeMs } from './time';
 
 export type SimBuoiHoc = 'Sáng' | 'Chiều' | 'Cả ngày';
 export type SimSessionStatus = 'Kế hoạch' | 'Đã hoàn thành' | 'Đã điều chỉnh' | 'Hủy';
@@ -198,4 +198,37 @@ export function summarizeSimSchedule(items: SimSessionItem[]): string {
   const last = items[items.length - 1];
   if (items.length === 1) return `${formatVnDateWithDay(first.ngay)} (${first.gio_bd}–${first.gio_kt})`;
   return `${formatVnDateWithDay(first.ngay)} → ${formatVnDateWithDay(last.ngay)} · ${items.length} buổi`;
+}
+
+/**
+ * Kiểm tra một buổi học mô phỏng đã bắt đầu chạy (theo giờ Việt Nam UTC+7).
+ * Một khi đã đến hoặc qua giờ bắt đầu (`startMs <= now`), buổi đó được coi là đã chạy và bị khóa.
+ */
+export function isSimSessionStarted(
+  item: Pick<SimSessionItem, 'ngay' | 'gio_bd'>,
+  now: Date = new Date()
+): boolean {
+  if (!item?.ngay) return false;
+  const startMs = toVnDateTimeMs(item.ngay, item.gio_bd || '00:00');
+  if (!Number.isNaN(startMs)) {
+    return startMs <= now.getTime();
+  }
+  const today = todayVnYmd(now);
+  return /^\d{4}-\d{2}-\d{2}$/.test(item.ngay) && item.ngay < today;
+}
+
+/**
+ * Kiểm tra lớp mô phỏng đã chạy rồi và cần khóa chỉnh sửa hay chưa.
+ * - Lớp 1 buổi: khóa ngay khi buổi học đã bắt đầu (`startMs <= now`).
+ * - Lớp nhiều buổi: khóa toàn bộ khi tất cả các buổi hiệu lực (không hủy) đều đã bắt đầu.
+ */
+export function isSimClassLocked(
+  sc: Parameters<typeof parseSimSessions>[0],
+  now: Date = new Date()
+): boolean {
+  const actives = activeSimSessions(sc);
+  if (actives.length > 0) {
+    return actives.every((item) => isSimSessionStarted(item, now));
+  }
+  return isSimSessionStarted({ ngay: sc.ngay, gio_bd: sc.gio_bd }, now);
 }

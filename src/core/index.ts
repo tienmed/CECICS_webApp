@@ -6,4 +6,5 @@ export * from './suggest';
 export * from './permissions';
 export * from './analytics';
 export * from './mutations';
+export * from './sim-sessions';
 export * from './calendar-colors';
