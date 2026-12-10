@@ -15,6 +15,7 @@ const ALLOWED_ACTIONS: ActionName[] = [
   'reviewSimClass',
   'reviewSimClassAdmin',
   'reviewSimClassTech',
+  'assignSimSessionRoomKtv',
   'sendSimClassReminder',
   'respondSimClassConfirmation',
   'approveLateSimClass',

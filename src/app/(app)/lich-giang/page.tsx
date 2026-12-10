@@ -8,7 +8,7 @@ import listPlugin from '@fullcalendar/list';
 import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/interaction';
 import type { EventDropArg } from '@fullcalendar/core';
 import viLocale from '@fullcalendar/core/locales/vi';
-import { canPerform } from '@/core/permissions';
+import { canPerform, canViewSimClass } from '@/core/permissions';
 import { suggestAvailableRooms, type TimeSlotSuggestion } from '@/core/suggest';
 import {
   formatVnDate,
@@ -23,8 +23,24 @@ import {
 } from '@/core/time';
 import { parseRoomIds } from '@/core/conflict';
 import { getClassCalendarColor, getSessionCalendarColor } from '@/core/calendar-colors';
-import { parseSimSessions, resolveSessionRoom, simSessionLabel } from '@/core/sim-sessions';
-import { ROLES, SESSION_PROGRAMS, SESSION_TYPES, type SessionRecord, type UserRecord } from '@/core/types';
+import {
+  activeSimSessions,
+  isSimSessionStarted,
+  parseSimSessions,
+  resolveSessionKtv,
+  resolveSessionRoom,
+  simSessionLabel,
+  type SimSessionItem,
+} from '@/core/sim-sessions';
+import {
+  ROLES,
+  SESSION_PROGRAMS,
+  SESSION_TYPES,
+  UNITS,
+  type SessionRecord,
+  type SimClassRecord,
+  type UserRecord,
+} from '@/core/types';
 import { useApp } from '@/components/AppProvider';
 import { Badge, Card, Modal, PageHeader } from '@/components/ui';
 import { AiAdvisorModal } from '@/components/AiAdvisorModal';
@@ -60,7 +76,21 @@ export default function SchedulePage() {
   const [campusFilter, setCampusFilter] = useState<string>('ALL');
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [sessionTab, setSessionTab] = useState<'UPCOMING' | 'PAST'>('UPCOMING');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'SESSION' | 'SIM'>('ALL');
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
+
+  // Modal gán nhanh Phòng & KTV cho buổi mô phỏng ngay trên /lich-giang
+  const [assignSimTarget, setAssignSimTarget] = useState<{
+    simClass: SimClassRecord;
+    item: SimSessionItem;
+    totalSessions: number;
+  } | null>(null);
+  const [assignSimRoomIds, setAssignSimRoomIds] = useState<string[]>([]);
+  const [assignSimKtv, setAssignSimKtv] = useState<string>('');
+  const [assignSimApplyAll, setAssignSimApplyAll] = useState<boolean>(false);
+  const [assignSimSaving, setAssignSimSaving] = useState<boolean>(false);
+  const [assignSimError, setAssignSimError] = useState<string>('');
   const [colorMode, setColorMode] = useState<'class' | 'type'>('class');
   const [modalOpen, setModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -109,9 +139,18 @@ export default function SchedulePage() {
 
   const canCreate = canPerform(user, 'create_session') || canPerform(user, 'create_exam_session');
   const canEdit = canPerform(user, 'edit_session');
+  const canAssignSimRoomKtv =
+    canPerform(user, 'assign_room') ||
+    canPerform(user, 'review_sim_class_tech') ||
+    canPerform(user, 'review_sim_class');
 
   const userMap = useMemo(() => new Map(db.Users.map((u) => [u.user_id, u])), [db.Users]);
   const roomMap = useMemo(() => new Map(db.Rooms.map((r) => [r.room_id, r])), [db.Rooms]);
+  const deptMap = useMemo(() => new Map(db.Departments.map((d) => [d.bo_mon_id, d])), [db.Departments]);
+  const technicians = useMemo(
+    () => db.Users.filter((u) => u.kich_hoat && (u.vai_tro.includes(ROLES.KY_THUAT) || u.don_vi === UNITS.KY_THUAT)),
+    [db.Users]
+  );
 
   const lecturers = useMemo(() => {
     const list = db.Users.filter((u) => u.kich_hoat && (u.vai_tro.includes(ROLES.GIANG_VIEN) || u.user_id === 'U-CECICS-ALL'));
@@ -136,8 +175,12 @@ export default function SchedulePage() {
     for (const s of db.Sessions) {
       if (s.lop && s.lop.trim()) set.add(s.lop.trim());
     }
+    for (const sc of db.SimClasses) {
+      if (sc.trang_thai === 'Từ chối' || sc.trang_thai === 'Đã hủy') continue;
+      if (sc.doi_tuong_hoc_vien && sc.doi_tuong_hoc_vien.trim()) set.add(sc.doi_tuong_hoc_vien.trim());
+    }
     return Array.from(set).sort();
-  }, [db.Sessions]);
+  }, [db.Sessions, db.SimClasses]);
 
   const syllabusTemplates = useMemo(() => {
     const map = new Map<
@@ -230,43 +273,67 @@ export default function SchedulePage() {
     [db.Sessions, campusFilter, classFilter, onlyMine, user.user_id]
   );
 
-  const simEvents = useMemo(() => {
-    return db.SimClasses.filter((sc) => {
-      if (sc.trang_thai === 'Từ chối' || sc.trang_thai === 'Đã hủy') return false;
-      if (campusFilter !== 'ALL' && sc.campus_id !== campusFilter) return false;
-      if (onlyMine && sc.nguoi_dang_ky !== user.user_id && sc.giang_vien_phu_trach !== user.ho_ten) return false;
-      return true;
-    }).flatMap((sc) => {
-      const items = parseSimSessions(sc);
-      const total = items.length;
-      return items.map((buoi) => {
-        const rids = parseRoomIds(resolveSessionRoom(sc, buoi));
-        let roomLabel = ' · Chờ xếp phòng';
-        if (rids.length === 1) {
-          roomLabel = ` · ${roomMap.get(rids[0])?.ten || rids[0]}`;
-        } else if (rids.length > 1) {
-          roomLabel = ` · [Đa phòng: ${rids.map((id) => roomMap.get(id)?.ten || id).join(', ')}]`;
+  const visibleSimSessions = useMemo(() => {
+    const rows: {
+      simClass: SimClassRecord;
+      item: SimSessionItem;
+      totalSessions: number;
+    }[] = [];
+    for (const sc of db.SimClasses) {
+      if (sc.trang_thai === 'Từ chối' || sc.trang_thai === 'Đã hủy') continue;
+      if (!canViewSimClass(user, sc)) continue;
+      if (campusFilter !== 'ALL' && sc.campus_id !== campusFilter) continue;
+      if (classFilter !== 'ALL' && (sc.doi_tuong_hoc_vien || '').trim() !== classFilter) continue;
+      const allItems = parseSimSessions(sc);
+      const activeItems = activeSimSessions(sc);
+      const totalSessions = allItems.length;
+      for (const buoi of activeItems) {
+        const resolvedKtv = resolveSessionKtv(sc, buoi);
+        if (
+          onlyMine &&
+          sc.nguoi_dang_ky !== user.user_id &&
+          sc.giang_vien_phu_trach !== user.ho_ten &&
+          resolvedKtv !== user.user_id
+        ) {
+          continue;
         }
-        const label = simSessionLabel(sc.noi_dung, buoi.buoi_so, total);
-        const gvName = sc.giang_vien_phu_trach || userMap.get(sc.nguoi_dang_ky)?.ho_ten || 'GV Bộ môn';
-        const title = `${label} · GV: ${gvName}${roomLabel}`;
-        return {
-          id: `sim_${sc.sim_id}_${buoi.buoi_so}`,
-          title,
-          start: `${buoi.ngay}T${buoi.gio_bd}:00`,
-          end: `${buoi.ngay}T${buoi.gio_kt}:00`,
-          backgroundColor: '#0d9488',
-          borderColor: '#0f766e',
-          extendedProps: {
-            isSim: true,
-            simClass: sc,
-            sessionItem: buoi,
-            gvName,
-          },
-        };
-      });
+        rows.push({ simClass: sc, item: buoi, totalSessions });
+      }
+    }
+    return rows;
+  }, [db.SimClasses, user, campusFilter, classFilter, onlyMine]);
+
+  const simEvents = useMemo(() => {
+    return visibleSimSessions.map(({ simClass: sc, item: buoi, totalSessions: total }) => {
+      const rids = parseRoomIds(resolveSessionRoom(sc, buoi));
+      let roomLabel = ' · Chờ xếp phòng';
+      if (rids.length === 1) {
+        roomLabel = ` · ${roomMap.get(rids[0])?.ten || rids[0]}`;
+      } else if (rids.length > 1) {
+        roomLabel = ` · [Đa phòng: ${rids.map((id) => roomMap.get(id)?.ten || id).join(', ')}]`;
+      }
+      const ktvId = resolveSessionKtv(sc, buoi);
+      const ktvLabel = ktvId ? ` · KTV: ${userMap.get(ktvId)?.ho_ten || ktvId}` : ' · Chưa gán KTV';
+      const label = simSessionLabel(sc.noi_dung, buoi.buoi_so, total);
+      const gvName = sc.giang_vien_phu_trach || userMap.get(sc.nguoi_dang_ky)?.ho_ten || 'GV Bộ môn';
+      const title = `${label} · GV: ${gvName}${roomLabel}${ktvLabel}`;
+      return {
+        id: `sim_${sc.sim_id}_${buoi.buoi_so}`,
+        title,
+        start: `${buoi.ngay}T${buoi.gio_bd}:00`,
+        end: `${buoi.ngay}T${buoi.gio_kt}:00`,
+        backgroundColor: rids.length === 0 || !ktvId ? '#d97706' : '#0d9488',
+        borderColor: rids.length === 0 || !ktvId ? '#b45309' : '#0f766e',
+        extendedProps: {
+          isSim: true,
+          simClass: sc,
+          sessionItem: buoi,
+          totalSessions: total,
+          gvName,
+        },
+      };
     });
-  }, [db.SimClasses, campusFilter, onlyMine, user.user_id, user.ho_ten, roomMap, userMap]);
+  }, [visibleSimSessions, roomMap, userMap]);
 
   const calendarEvents = useMemo(
     () => [
@@ -318,36 +385,171 @@ export default function SchedulePage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [visibleSessions]);
 
+  type ScheduleListItem =
+    | {
+        kind: 'session';
+        key: string;
+        ngay: string;
+        gio_bd: string;
+        gio_kt: string;
+        missingAssignment: boolean;
+        session: SessionRecord;
+      }
+    | {
+        kind: 'sim';
+        key: string;
+        ngay: string;
+        gio_bd: string;
+        gio_kt: string;
+        missingAssignment: boolean;
+        simClass: SimClassRecord;
+        item: SimSessionItem;
+        totalSessions: number;
+      };
+
+  const allScheduleItems = useMemo<ScheduleListItem[]>(() => {
+    const regular: ScheduleListItem[] = visibleSessions.map((s) => ({
+      kind: 'session',
+      key: `session_${s.session_id}`,
+      ngay: s.ngay,
+      gio_bd: s.gio_bd,
+      gio_kt: s.gio_kt,
+      missingAssignment: parseRoomIds(s.room_id).length === 0,
+      session: s,
+    }));
+    const sims: ScheduleListItem[] = visibleSimSessions.map(({ simClass, item, totalSessions }) => {
+      const rids = parseRoomIds(resolveSessionRoom(simClass, item));
+      const ktvId = resolveSessionKtv(simClass, item);
+      return {
+        kind: 'sim',
+        key: `sim_${simClass.sim_id}_${item.buoi_so}`,
+        ngay: item.ngay,
+        gio_bd: item.gio_bd,
+        gio_kt: item.gio_kt,
+        missingAssignment: rids.length === 0 || !ktvId,
+        simClass,
+        item,
+        totalSessions,
+      };
+    });
+    return [...regular, ...sims];
+  }, [visibleSessions, visibleSimSessions]);
+
+  const filteredScheduleItems = useMemo(() => {
+    return allScheduleItems.filter((entry) => {
+      if (sourceFilter === 'SESSION' && entry.kind !== 'session') return false;
+      if (sourceFilter === 'SIM' && entry.kind !== 'sim') return false;
+      if (onlyUnassigned && !entry.missingAssignment) return false;
+      return true;
+    });
+  }, [allScheduleItems, sourceFilter, onlyUnassigned]);
+
   const todayStr = todayVnYmd();
+  const upcomingUnassignedSimCount = useMemo(
+    () =>
+      allScheduleItems.filter(
+        (entry) => entry.kind === 'sim' && entry.ngay >= todayStr && entry.missingAssignment
+      ).length,
+    [allScheduleItems, todayStr]
+  );
+
   const upcomingSessions = useMemo(() => {
-    return visibleSessions
+    return filteredScheduleItems
       .filter((s) => s.ngay >= todayStr)
       .sort((a, b) => `${a.ngay}${a.gio_bd}`.localeCompare(`${b.ngay}${b.gio_bd}`));
-  }, [visibleSessions, todayStr]);
+  }, [filteredScheduleItems, todayStr]);
 
   const pastSessions = useMemo(() => {
-    return visibleSessions
+    return filteredScheduleItems
       .filter((s) => s.ngay < todayStr)
       .sort((a, b) => `${b.ngay}${b.gio_bd}`.localeCompare(`${a.ngay}${a.gio_bd}`));
-  }, [visibleSessions, todayStr]);
+  }, [filteredScheduleItems, todayStr]);
 
   const displayedSessions = sessionTab === 'UPCOMING' ? upcomingSessions : pastSessions;
 
-  // Gom nhóm danh sách buổi học theo từng tuần phục vụ góc nhìn Thư ký / Hành chính
+  // Gom nhóm danh sách buổi học (bao gồm cả buổi mô phỏng) theo từng tuần phục vụ góc nhìn Thư ký / Hành chính / Kỹ thuật
   const weeklySessionGroups = useMemo(() => {
-    const groupsMap = new Map<string, { weekInfo: { startYmd: string; endYmd: string; label: string }; sessions: SessionRecord[] }>();
+    const groupsMap = new Map<
+      string,
+      { weekInfo: { startYmd: string; endYmd: string; label: string }; items: ScheduleListItem[] }
+    >();
     for (const s of displayedSessions) {
       const mon = getMondayOfWeek(s.ngay);
       if (!groupsMap.has(mon)) {
         groupsMap.set(mon, {
           weekInfo: getWeekRange(s.ngay),
-          sessions: [],
+          items: [],
         });
       }
-      groupsMap.get(mon)!.sessions.push(s);
+      groupsMap.get(mon)!.items.push(s);
     }
     return Array.from(groupsMap.values());
   }, [displayedSessions]);
+
+  const assignSimAvailableRooms = useMemo(() => {
+    if (!assignSimTarget) return [];
+    const { simClass, item } = assignSimTarget;
+    return suggestAvailableRooms({
+      excludeId: simClass.sim_id,
+      campus_id: simClass.campus_id,
+      ngay: item.ngay,
+      gio_bd: item.gio_bd,
+      gio_kt: item.gio_kt,
+      preferredType: 'Mô phỏng',
+      minCapacity: simClass.so_hoc_vien,
+      rooms: db.Rooms,
+      sessions: db.Sessions,
+      simClasses: db.SimClasses,
+    });
+  }, [assignSimTarget, db.Rooms, db.Sessions, db.SimClasses]);
+
+  function openAssignSimModal(simClass: SimClassRecord, item: SimSessionItem, totalSessions: number) {
+    const currentRooms = parseRoomIds(resolveSessionRoom(simClass, item));
+    const currentKtv = resolveSessionKtv(simClass, item);
+    setAssignSimTarget({ simClass, item, totalSessions });
+    setAssignSimRoomIds(currentRooms);
+    setAssignSimKtv(currentKtv);
+    setAssignSimApplyAll(totalSessions <= 1);
+    setAssignSimError('');
+  }
+
+  function toggleAssignSimRoom(roomId: string) {
+    setAssignSimRoomIds((prev) =>
+      prev.includes(roomId) ? prev.filter((id) => id !== roomId) : [...prev, roomId]
+    );
+  }
+
+  async function handleAssignSimSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!assignSimTarget) return;
+    setAssignSimSaving(true);
+    setAssignSimError('');
+    try {
+      const { simClass, item, totalSessions } = assignSimTarget;
+      const scopeLabel =
+        assignSimApplyAll || totalSessions <= 1
+          ? `lớp ${simClass.sim_id}`
+          : `Buổi ${item.buoi_so}/${totalSessions} (${simClass.sim_id})`;
+      const res = await execute(
+        'assignSimSessionRoomKtv',
+        {
+          sim_id: simClass.sim_id,
+          buoi_so: item.buoi_so,
+          room_ids: assignSimRoomIds,
+          ktv_phu_trach: assignSimKtv,
+          apply_to_all: assignSimApplyAll || totalSessions <= 1,
+        },
+        `Đã cập nhật phòng & KTV cho ${scopeLabel}.`
+      );
+      if (res.ok) {
+        setAssignSimTarget(null);
+      } else {
+        setAssignSimError(res.err.error || 'Không thể cập nhật phòng & KTV.');
+      }
+    } finally {
+      setAssignSimSaving(false);
+    }
+  }
 
   const availableRooms = useMemo(() => {
     if (!form.ngay || !form.gio_bd || !form.gio_kt) return [];
@@ -843,6 +1045,13 @@ export default function SchedulePage() {
             }}
             eventClick={(info) => {
               if (info.event.extendedProps.isSim) {
+                const sc = info.event.extendedProps.simClass as SimClassRecord | undefined;
+                const buoi = info.event.extendedProps.sessionItem as SimSessionItem | undefined;
+                const total = Number(info.event.extendedProps.totalSessions || 1);
+                if (sc && buoi && canAssignSimRoomKtv && !isSimSessionStarted(buoi)) {
+                  openAssignSimModal(sc, buoi, total);
+                  return;
+                }
                 window.location.href = '/lop-mo-phong';
                 return;
               }
@@ -859,63 +1068,126 @@ export default function SchedulePage() {
       </Card>
 
       <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
-          <div>
-            <h3 className="text-base font-bold text-slate-900">
-              Danh sách buổi học ({visibleSessions.length})
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Phân loại danh sách theo tiến trình thời gian thực tế ({upcomingSessions.length} sắp tới · {pastSessions.length} đã qua)
-            </p>
+        <div className="flex flex-col gap-3 mb-4 pb-3 border-b border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Danh sách buổi học ({filteredScheduleItems.length})
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Gồm {visibleSessions.length} buổi giảng/thi/họp &amp; {visibleSimSessions.length} buổi mô phỏng đã lên lịch ({upcomingSessions.length} sắp tới · {pastSessions.length} đã qua)
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setSessionTab('UPCOMING')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                  sessionTab === 'UPCOMING'
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                }`}
+              >
+                <span>📅 Sắp tới &amp; Hôm nay</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
+                    sessionTab === 'UPCOMING' ? 'bg-teal-800 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {upcomingSessions.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSessionTab('PAST')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                  sessionTab === 'PAST'
+                    ? 'bg-slate-800 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                }`}
+              >
+                <span>🕰️ Đã qua</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
+                    sessionTab === 'PAST' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {pastSessions.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openSyncModal}
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition-colors cursor-pointer ml-auto"
+              >
+                <span>📅</span>
+                <span>Đồng bộ Google Calendar ({syncLecturerId ? userMap.get(syncLecturerId)?.ho_ten || 'Giảng viên' : 'Giảng viên'})</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
-            <button
-              type="button"
-              onClick={() => setSessionTab('UPCOMING')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
-                sessionTab === 'UPCOMING'
-                  ? 'bg-teal-700 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <span>📅 Sắp tới &amp; Hôm nay</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
-                  sessionTab === 'UPCOMING' ? 'bg-teal-800 text-white' : 'bg-slate-200 text-slate-700'
+          {/* Bộ lọc nguồn buổi học (Giảng dạy / Mô phỏng) & lọc nhanh buổi chưa gán phòng/KTV */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSourceFilter('ALL')}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                  sourceFilter === 'ALL'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                {upcomingSessions.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSessionTab('PAST')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
-                sessionTab === 'PAST'
-                  ? 'bg-slate-800 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <span>🕰️ Đã qua</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
-                  sessionTab === 'PAST' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'
+                Tất cả ({allScheduleItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('SESSION')}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                  sourceFilter === 'SESSION'
+                    ? 'bg-blue-700 text-white border-blue-700'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                {pastSessions.length}
-              </span>
-            </button>
+                📚 Giảng dạy / Thi / Họp ({visibleSessions.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('SIM')}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  sourceFilter === 'SIM'
+                    ? 'bg-teal-700 text-white border-teal-700'
+                    : 'bg-teal-50/70 text-teal-900 border-teal-300 hover:bg-teal-100'
+                }`}
+              >
+                <span>🧪 Buổi mô phỏng đã lên lịch ({visibleSimSessions.length})</span>
+                {upcomingUnassignedSimCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-bold ${
+                      sourceFilter === 'SIM'
+                        ? 'bg-amber-400 text-slate-900'
+                        : 'bg-amber-100 text-amber-900 border border-amber-300'
+                    }`}
+                    title="Số buổi mô phỏng sắp tới chưa gán đủ phòng hoặc KTV"
+                  >
+                    {upcomingUnassignedSimCount} cần gán
+                  </span>
+                )}
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={openSyncModal}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition-colors cursor-pointer ml-auto"
-            >
-              <span>📅</span>
-              <span>Đồng bộ Google Calendar ({syncLecturerId ? userMap.get(syncLecturerId)?.ho_ten || 'Giảng viên' : 'Giảng viên'})</span>
-            </button>
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1 cursor-pointer hover:bg-amber-100/80 transition-colors">
+              <input
+                type="checkbox"
+                checked={onlyUnassigned}
+                onChange={(e) => setOnlyUnassigned(e.target.checked)}
+                className="accent-amber-700"
+              />
+              <span>⚠️ Chỉ buổi chưa gán phòng / KTV</span>
+            </label>
           </div>
         </div>
 
@@ -926,36 +1198,42 @@ export default function SchedulePage() {
                 <th className="pb-2 pr-3">Mã / Loại / Hệ</th>
                 <th className="pb-2 pr-3">Ngày &amp; Giờ</th>
                 <th className="pb-2 pr-3">Đối tượng / Lớp</th>
-                <th className="pb-2 pr-3">Bài giảng / Trạm thi</th>
-                <th className="pb-2 pr-3">Học phần</th>
-                <th className="pb-2 pr-3">Giảng viên / Chủ trì</th>
+                <th className="pb-2 pr-3">Bài giảng / Nội dung</th>
+                <th className="pb-2 pr-3">Học phần / Bộ môn</th>
+                <th className="pb-2 pr-3">Giảng viên / KTV</th>
                 <th className="pb-2 pr-3">Cơ sở / Phòng</th>
-                <th className="pb-2 pr-3">Xác nhận lịch</th>
-                {canCreate && <th className="pb-2 text-right">Thao tác</th>}
+                <th className="pb-2 pr-3">Xác nhận / Trạng thái</th>
+                {(canCreate || canAssignSimRoomKtv) && <th className="pb-2 text-right">Thao tác</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {displayedSessions.length === 0 ? (
                 <tr>
-                  <td colSpan={canCreate ? 9 : 8} className="py-8 text-center text-sm text-slate-500">
-                    Không có buổi học nào trong danh mục {sessionTab === 'UPCOMING' ? 'sắp tới' : 'đã qua'}.
+                  <td colSpan={canCreate || canAssignSimRoomKtv ? 9 : 8} className="py-8 text-center text-sm text-slate-500">
+                    Không có buổi học nào khớp bộ lọc trong danh mục {sessionTab === 'UPCOMING' ? 'sắp tới' : 'đã qua'}.
                   </td>
                 </tr>
               ) : (
                 weeklySessionGroups.map((group) => {
+                  const simCountInWeek = group.items.filter((x) => x.kind === 'sim').length;
                   return (
                     <React.Fragment key={group.weekInfo.startYmd}>
-                      {/* Tiêu đề phân cách tuần lễ dưới góc nhìn Thư ký / Hành chính */}
+                      {/* Tiêu đề phân cách tuần lễ dưới góc nhìn Thư ký / Hành chính / Kỹ thuật */}
                       <tr className="bg-slate-100/80 border-y border-slate-200">
-                        <td colSpan={canCreate ? 9 : 8} className="py-2 px-3">
+                        <td colSpan={canCreate || canAssignSimRoomKtv ? 9 : 8} className="py-2 px-3">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-teal-900">
                                 🗓️ {group.weekInfo.label}
                               </span>
                               <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
-                                {group.sessions.length} buổi
+                                {group.items.length} buổi
                               </span>
+                              {simCountInWeek > 0 && (
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                  🧪 {simCountInWeek} mô phỏng
+                                </span>
+                              )}
                             </div>
                             <span className="text-xs text-slate-500 italic hidden sm:inline">
                               Từ {formatVnDate(group.weekInfo.startYmd)} đến {formatVnDate(group.weekInfo.endYmd)}
@@ -964,16 +1242,167 @@ export default function SchedulePage() {
                         </td>
                       </tr>
 
-                      {group.sessions.map((s) => {
+                      {group.items.map((entry) => {
+                        if (entry.kind === 'sim') {
+                          const { simClass: sc, item: buoi, totalSessions } = entry;
+                          const dayShort = dayOfWeekShortVn(buoi.ngay);
+                          const periodInfo = getSessionPeriod(buoi.gio_bd);
+                          const rids = parseRoomIds(resolveSessionRoom(sc, buoi));
+                          const ktvId = resolveSessionKtv(sc, buoi);
+                          const ktvUser = ktvId ? userMap.get(ktvId) : undefined;
+                          const gvName =
+                            sc.giang_vien_phu_trach ||
+                            userMap.get(sc.nguoi_dang_ky)?.ho_ten ||
+                            'GV Bộ môn';
+                          const deptName = deptMap.get(sc.bo_mon_id)?.ten || sc.bo_mon_id || 'Mô phỏng';
+                          const isStarted = isSimSessionStarted(buoi);
+                          const needsAssign = rids.length === 0 || !ktvId;
+
+                          return (
+                            <tr key={entry.key} className="bg-teal-50/25 hover:bg-teal-50/60 transition-colors">
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                <div className="font-mono text-xs text-slate-500">{sc.sim_id}</div>
+                                <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                  <Badge tone="emerald">🧪 Mô phỏng</Badge>
+                                  {totalSessions > 1 && (
+                                    <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-teal-100 text-teal-900 text-[10.5px] font-bold">
+                                      Buổi {buoi.buoi_so}/{totalSessions}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5 font-medium text-slate-900">
+                                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-teal-100 text-teal-900 text-[11px] font-bold">
+                                    {dayShort}
+                                  </span>
+                                  <span>{formatVnDate(buoi.ngay)}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-600">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10.5px] font-semibold border ${
+                                      periodInfo.period === 'Sáng'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : periodInfo.period === 'Chiều'
+                                        ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                        : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                    }`}
+                                    title={periodInfo.label}
+                                  >
+                                    <span>{periodInfo.icon}</span>
+                                    <span>{periodInfo.period}</span>
+                                  </span>
+                                  <span className="font-mono font-medium text-slate-700">
+                                    {buoi.gio_bd} – {buoi.gio_kt}
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 pr-3">
+                                <span className="inline-block px-2 py-0.5 rounded bg-teal-50 text-teal-900 border border-teal-200 text-xs font-semibold">
+                                  🎓 {sc.doi_tuong_hoc_vien || 'Học viên mô phỏng'}
+                                </span>
+                                {sc.so_hoc_vien > 0 && (
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
+                                    {sc.so_hoc_vien} HV · {sc.so_nhom || 1} nhóm
+                                  </div>
+                                )}
+                              </td>
+
+                              <td className="py-2.5 pr-3">
+                                <div className="font-semibold text-slate-900">{sc.noi_dung}</div>
+                                {buoi.noi_dung_buoi && (
+                                  <div className="text-[11px] text-teal-700 font-medium line-clamp-1">
+                                    {buoi.noi_dung_buoi}
+                                  </div>
+                                )}
+                                {buoi.ghi_chu && (
+                                  <div className="text-[11px] text-slate-400 italic line-clamp-1">{buoi.ghi_chu}</div>
+                                )}
+                              </td>
+
+                              <td className="py-2.5 pr-3">
+                                <div className="text-xs font-medium text-slate-700">{deptName}</div>
+                              </td>
+
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                <div className="font-medium text-slate-700 text-xs">👨‍🏫 {gvName}</div>
+                                <div className="mt-1">
+                                  {ktvId ? (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
+                                      🔧 KTV: {ktvUser?.ho_ten || ktvId}
+                                    </span>
+                                  ) : (
+                                    <Badge tone="amber">Chưa gán KTV</Badge>
+                                  )}
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                <div className="text-xs font-medium text-slate-500">{sc.campus_id}</div>
+                                {rids.length > 0 ? (
+                                  <div className="text-xs font-semibold text-teal-800">
+                                    {rids.map((rid) => roomMap.get(rid)?.ten || rid).join(', ')}
+                                  </div>
+                                ) : (
+                                  <Badge tone="amber">Chưa gán phòng</Badge>
+                                )}
+                              </td>
+
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                <Badge
+                                  tone={
+                                    sc.trang_thai === 'Đã phê duyệt' || sc.trang_thai === 'Đã duyệt'
+                                      ? 'emerald'
+                                      : sc.trang_thai === 'Cần xét đặc biệt'
+                                      ? 'red'
+                                      : 'amber'
+                                  }
+                                >
+                                  {sc.trang_thai || 'Chờ duyệt'}
+                                </Badge>
+                              </td>
+
+                              {(canCreate || canAssignSimRoomKtv) && (
+                                <td className="py-2.5 text-right whitespace-nowrap space-x-2">
+                                  {canAssignSimRoomKtv && !isStarted && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openAssignSimModal(sc, buoi, totalSessions)}
+                                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                        needsAssign
+                                          ? 'bg-teal-700 hover:bg-teal-800 text-white shadow-2xs'
+                                          : 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300'
+                                      }`}
+                                    >
+                                      {needsAssign ? 'Gán phòng & KTV' : 'Đổi phòng / KTV'}
+                                    </button>
+                                  )}
+                                  <a
+                                    href="/lop-mo-phong"
+                                    className="text-xs font-medium text-slate-500 hover:text-teal-700 hover:underline"
+                                    title="Mở trang Quản lý Lớp mô phỏng"
+                                  >
+                                    Chi tiết ↗
+                                  </a>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        }
+
+                        const s = entry.session;
                         const gv = userMap.get(s.giang_vien_id);
                         const gvName = s.giang_vien_id === 'U-CECICS-ALL' ? 'Toàn bộ NV CECICS' : gv?.ho_ten || s.giang_vien_id;
                         const isMeeting = s.loai === 'Họp';
                         const isExam = s.loai === 'Coi thi';
                         const dayShort = dayOfWeekShortVn(s.ngay);
                         const periodInfo = getSessionPeriod(s.gio_bd);
+                        const rids = parseRoomIds(s.room_id);
 
                         return (
-                          <tr key={s.session_id} className="hover:bg-slate-50/70 transition-colors">
+                          <tr key={entry.key} className="hover:bg-slate-50/70 transition-colors">
                             <td className="py-2.5 pr-3 whitespace-nowrap">
                               <div className="font-mono text-xs text-slate-500">{s.session_id}</div>
                               <Badge tone={isExam ? 'purple' : isMeeting ? 'blue' : 'teal'}>
@@ -1027,8 +1456,10 @@ export default function SchedulePage() {
                             </td>
                             <td className="py-2.5 pr-3 whitespace-nowrap">
                               <div className="text-xs font-medium text-slate-500">{s.campus_id}</div>
-                              {s.room_id ? (
-                                <span className="text-xs font-semibold text-teal-800">{roomMap.get(s.room_id)?.ten || s.room_id}</span>
+                              {rids.length > 0 ? (
+                                <span className="text-xs font-semibold text-teal-800">
+                                  {rids.map((rid) => roomMap.get(rid)?.ten || rid).join(', ')}
+                                </span>
                               ) : (
                                 <Badge tone="amber">Chưa gán phòng</Badge>
                               )}
@@ -1038,16 +1469,18 @@ export default function SchedulePage() {
                                 {s.rsvp || 'Chờ phản hồi'}
                               </Badge>
                             </td>
-                            {canCreate && (
+                            {(canCreate || canAssignSimRoomKtv) && (
                               <td className="py-2.5 text-right whitespace-nowrap space-x-3">
                                 {canEdit && (
                                   <button onClick={() => openExisting(s, false)} className="text-xs font-medium text-teal-700 hover:underline">
                                     Sửa
                                   </button>
                                 )}
-                                <button onClick={() => openExisting(s, true)} className="text-xs font-medium text-slate-600 hover:underline">
-                                  Nhân bản
-                                </button>
+                                {canCreate && (
+                                  <button onClick={() => openExisting(s, true)} className="text-xs font-medium text-slate-600 hover:underline">
+                                    Nhân bản
+                                  </button>
+                                )}
                               </td>
                             )}
                           </tr>
@@ -1586,6 +2019,154 @@ export default function SchedulePage() {
             </a>
           </div>
         </div>
+      </Modal>
+
+      {/* Modal Gán nhanh Phòng & KTV cho Buổi Mô phỏng */}
+      <Modal
+        open={Boolean(assignSimTarget)}
+        onClose={() => !assignSimSaving && setAssignSimTarget(null)}
+        title={
+          assignSimTarget
+            ? `🧪 Gán Phòng & KTV — ${assignSimTarget.simClass.sim_id}${
+                assignSimTarget.totalSessions > 1
+                  ? ` (Buổi ${assignSimTarget.item.buoi_so}/${assignSimTarget.totalSessions})`
+                  : ''
+              }`
+            : 'Gán Phòng & KTV'
+        }
+      >
+        {assignSimTarget && (
+          <form onSubmit={handleAssignSimSubmit} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 text-xs space-y-1">
+              <div className="font-bold text-teal-950 text-sm">{assignSimTarget.simClass.noi_dung}</div>
+              <div className="text-teal-800">
+                📅 {formatVnDateWithDay(assignSimTarget.item.ngay)} · ⏰ {assignSimTarget.item.gio_bd} – {assignSimTarget.item.gio_kt} · 🏥 Cơ sở{' '}
+                <strong>{assignSimTarget.simClass.campus_id === 'HH' ? 'Hòa Hưng' : 'Tân Nhựt'}</strong>
+              </div>
+              <div className="text-slate-600">
+                🎓 {assignSimTarget.simClass.doi_tuong_hoc_vien || 'Học viên'} ({assignSimTarget.simClass.so_hoc_vien} HV ·{' '}
+                {assignSimTarget.simClass.so_nhom || 1} nhóm) · 👨‍🏫{' '}
+                {assignSimTarget.simClass.giang_vien_phu_trach ||
+                  userMap.get(assignSimTarget.simClass.nguoi_dang_ky)?.ho_ten ||
+                  'GV Bộ môn'}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className={labelCls}>Phòng mô phỏng trống cùng cơ sở ({assignSimRoomIds.length} đã chọn)</label>
+                {assignSimRoomIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setAssignSimRoomIds([])}
+                    className="text-[11px] text-slate-500 hover:text-red-600 cursor-pointer"
+                  >
+                    Bỏ chọn tất cả
+                  </button>
+                )}
+              </div>
+              {assignSimAvailableRooms.length === 0 ? (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  ⚠️ Không có phòng trống khả dụng cùng cơ sở trong khung giờ này.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50/50">
+                  {assignSimAvailableRooms.map((sg) => {
+                    const checked = assignSimRoomIds.includes(sg.room.room_id);
+                    return (
+                      <label
+                        key={sg.room.room_id}
+                        className={`flex items-start gap-2 p-2 rounded-lg text-xs border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-teal-50 border-teal-400 text-teal-950 font-semibold'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleAssignSimRoom(sg.room.room_id)}
+                          className="accent-teal-700 mt-0.5"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate">{sg.room.ten}</div>
+                          <div className="text-[10.5px] text-slate-500 font-normal">
+                            {sg.room.loai} · {sg.room.suc_chua} chỗ
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className={labelCls}>Kỹ thuật viên (KTV) phụ trách</label>
+              <select
+                value={assignSimKtv}
+                onChange={(e) => setAssignSimKtv(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">-- Chưa gán KTV --</option>
+                {technicians.map((ktv) => (
+                  <option key={ktv.user_id} value={ktv.user_id}>
+                    {ktv.ho_ten} {ktv.email ? `(${ktv.email})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {assignSimTarget.totalSessions > 1 && (
+              <label className="flex items-start gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={assignSimApplyAll}
+                  onChange={(e) => setAssignSimApplyAll(e.target.checked)}
+                  className="accent-teal-700 mt-0.5"
+                />
+                <span>
+                  <strong>Áp dụng cho tất cả các buổi chưa diễn ra của khóa ({assignSimTarget.totalSessions} buổi)</strong>
+                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                    Bỏ chọn nếu chỉ muốn gán riêng phòng &amp; KTV cho Buổi {assignSimTarget.item.buoi_so} ({formatVnDate(assignSimTarget.item.ngay)}).
+                  </span>
+                </span>
+              </label>
+            )}
+
+            {assignSimError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-xs text-red-800 font-medium">
+                ❌ {assignSimError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <a
+                href="/lop-mo-phong"
+                className="text-xs font-medium text-teal-700 hover:underline"
+              >
+                Gán thêm thiết bị / vật tư tại Lớp mô phỏng ↗
+              </a>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={assignSimSaving}
+                  onClick={() => setAssignSimTarget(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={assignSimSaving}
+                  className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold shadow-xs cursor-pointer"
+                >
+                  {assignSimSaving ? 'Đang lưu...' : 'Lưu Phòng & KTV'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </Modal>
 
       <AiAdvisorModal isOpen={aiModalOpen} onClose={() => setAiModalOpen(false)} />

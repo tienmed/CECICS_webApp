@@ -402,6 +402,7 @@ export type ActionName =
   | 'reviewSimClass'
   | 'reviewSimClassAdmin'
   | 'reviewSimClassTech'
+  | 'assignSimSessionRoomKtv'
   | 'sendSimClassReminder'
   | 'respondSimClassConfirmation'
   | 'approveLateSimClass'
@@ -1455,6 +1456,150 @@ export function executeAction(
           recipientEmail
         );
       }
+
+      return { data: updated };
+    }
+
+    case 'assignSimSessionRoomKtv': {
+      const allowed =
+        canPerform(actor, 'assign_room') ||
+        canPerform(actor, 'review_sim_class_tech') ||
+        canPerform(actor, 'review_sim_class');
+      if (!allowed) {
+        throw new DomainError('FORBIDDEN', 'Chỉ Đơn vị Hành chính hoặc Kỹ thuật có quyền gán phòng và KTV cho buổi mô phỏng.');
+      }
+
+      const sim_id = String(payload.sim_id || '').trim();
+      const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
+      if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      if (existing.trang_thai === 'Từ chối' || existing.trang_thai === 'Đã hủy') {
+        throw new DomainError('INVALID_STATUS', `Lớp mô phỏng ${sim_id} đang ở trạng thái "${existing.trang_thai}", không thể gán phòng/KTV.`);
+      }
+
+      const sessions = parseSimSessions(existing);
+      const buoiSo = Number(payload.buoi_so || 1);
+      const applyToAll = Boolean(payload.apply_to_all) || sessions.length <= 1;
+      const targetSession = sessions.find((s) => s.buoi_so === buoiSo);
+      if (!applyToAll && !targetSession) {
+        throw new DomainError('NOT_FOUND', `Không tìm thấy Buổi ${buoiSo} của lớp mô phỏng ${sim_id}.`);
+      }
+
+      if (applyToAll) {
+        assertSimClassNotLocked(existing, now);
+      } else if (targetSession && isSimSessionStarted(targetSession, now)) {
+        throw new DomainError(
+          'CLASS_LOCKED',
+          `Buổi ${buoiSo} (${formatVnDate(targetSession.ngay)} ${targetSession.gio_bd}) đã diễn ra và bị khóa, không thể thay đổi.`
+        );
+      }
+
+      const rawRoomIds =
+        (payload as Record<string, unknown>).room_ids !== undefined
+          ? (payload as Record<string, unknown>).room_ids
+          : (payload as Record<string, unknown>).room_id;
+      const roomIds =
+        rawRoomIds !== undefined
+          ? parseRoomIds(rawRoomIds as string | string[] | undefined)
+          : parseRoomIds(applyToAll ? existing.room_id : resolveSessionRoom(existing, targetSession!));
+
+      const ktvInput =
+        (payload as Record<string, unknown>).ktv_phu_trach !== undefined
+          ? String(payload.ktv_phu_trach || '').trim()
+          : applyToAll
+            ? String(existing.ktv_phu_trach || '')
+            : String(targetSession?.ktv_phu_trach || existing.ktv_phu_trach || '');
+
+      if (ktvInput) {
+        const ktvUser = db.Users.find((u) => u.user_id === ktvInput && u.kich_hoat);
+        if (!ktvUser) {
+          throw new DomainError('NOT_FOUND', `Không tìm thấy KTV (${ktvInput}) đang hoạt động trong hệ thống.`);
+        }
+      }
+
+      for (const rid of roomIds) {
+        const room = db.Rooms.find((r) => r.room_id === rid && r.kich_hoat);
+        if (!room || room.campus_id !== existing.campus_id) {
+          throw new DomainError('CAMPUS_MISMATCH', `Phòng ${rid} không hợp lệ hoặc khác cơ sở (${existing.campus_id}).`);
+        }
+      }
+
+      const sessionsToValidate = applyToAll
+        ? sessions.filter((s) => s.trang_thai_buoi !== 'Hủy' && !isSimSessionStarted(s, now))
+        : targetSession && targetSession.trang_thai_buoi !== 'Hủy'
+          ? [targetSession]
+          : [];
+
+      if (roomIds.length > 0) {
+        for (const item of sessionsToValidate) {
+          const roomConflicts = findRoomConflicts(
+            { id: sim_id, ngay: item.ngay, gio_bd: item.gio_bd, gio_kt: item.gio_kt, room_ids: roomIds },
+            db.Sessions,
+            db.SimClasses
+          );
+          if (roomConflicts.length > 0) {
+            const conflictLabels = roomConflicts.map((c) => `${c.resourceId}: ${c.label || c.id}`).join('; ');
+            const prefix = sessions.length > 1 ? `Buổi ${item.buoi_so} (${formatVnDate(item.ngay)} ${item.gio_bd}–${item.gio_kt}): ` : '';
+            throw new DomainError('ROOM_CONFLICT', `${prefix}Phòng bị trùng lịch (${conflictLabels}).`, {
+              conflicts: roomConflicts,
+              buoi_so: item.buoi_so,
+              suggestions: suggestAvailableRooms({
+                excludeId: sim_id,
+                campus_id: existing.campus_id,
+                ngay: item.ngay,
+                gio_bd: item.gio_bd,
+                gio_kt: item.gio_kt,
+                preferredType: 'Mô phỏng',
+                minCapacity: existing.so_hoc_vien,
+                rooms: db.Rooms,
+                sessions: db.Sessions,
+                simClasses: db.SimClasses,
+              }).slice(0, 3),
+            });
+          }
+        }
+      }
+
+      const roomStr = roomIds.join(',');
+      let patch: Partial<SimClassRecord>;
+
+      if (applyToAll) {
+        const updatedSessions = sessions.map((s) => {
+          if (s.trang_thai_buoi === 'Hủy' || isSimSessionStarted(s, now)) return s;
+          return {
+            ...s,
+            room_id: '',
+            ktv_phu_trach: '',
+          };
+        });
+        const sessionsJson =
+          updatedSessions.length > 1 || updatedSessions.some((s) => s.room_id || s.ktv_phu_trach)
+            ? JSON.stringify(updatedSessions)
+            : existing.danh_sach_buoi_json || '';
+
+        patch = {
+          room_id: roomStr,
+          ktv_phu_trach: ktvInput,
+          danh_sach_buoi_json: sessionsJson,
+          cap_nhat_luc: nowIso,
+        };
+      } else {
+        const updatedSessions = sessions.map((s) =>
+          s.buoi_so === buoiSo
+            ? {
+                ...s,
+                room_id: roomStr,
+                ktv_phu_trach: ktvInput,
+              }
+            : s
+        );
+        patch = {
+          danh_sach_buoi_json: JSON.stringify(updatedSessions),
+          cap_nhat_luc: nowIso,
+        };
+      }
+
+      const updated = store.update('SimClasses', sim_id, patch);
+      recordAudit(store, actor, 'ASSIGN_SIM_SESSION_ROOM_KTV', 'SimClasses', sim_id, existing, updated, now);
 
       return { data: updated };
     }
