@@ -150,6 +150,8 @@ export const TABLES = {
       dinh_muc_mac_dinh: 'number',
       ton_kho: 'number',
       ghi_chu: 'string',
+      tong_nhap_dau_vao: 'number',
+      nguong_canh_bao: 'number',
     },
   },
   SimClassConsumables: {
@@ -160,6 +162,24 @@ export const TABLES = {
       consumable_id: 'string',
       so_luong: 'number',
       ghi_chu: 'string',
+    },
+  },
+  ConsumableTransactions: {
+    id: 'tx_id',
+    fields: {
+      tx_id: 'string',
+      consumable_id: 'string',
+      loai: 'string',
+      so_luong: 'number',
+      ton_truoc: 'number',
+      ton_sau: 'number',
+      target_type: 'string',
+      target_id: 'string',
+      target_label: 'string',
+      ngay_giao_dich: 'string',
+      nguoi_thuc_hien: 'string',
+      ghi_chu: 'string',
+      tao_luc: 'string',
     },
   },
   Equipment: {

@@ -6,6 +6,7 @@ import { diffDaysYmd, formatVnDate, todayVnYmd } from '@/core/time';
 import { EQUIPMENT_STATUSES, INCIDENT_ASSESSMENTS, type ConsumableRecord, type EquipmentCatalogRecord, type EquipmentRecord } from '@/core/types';
 import { calculateEquipmentUsageMap, dispatchLeastUsedEquipment, suggestEquipmentAndConsumablesForLesson } from '@/core/equipment-dispatch';
 import { useApp } from '@/components/AppProvider';
+import { ConsumablesManagerTab } from '@/components/ConsumablesManagerTab';
 import { Badge, Card, Modal, PageHeader } from '@/components/ui';
 
 const inputCls = 'w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-teal-500 focus:outline-none';
@@ -772,55 +773,15 @@ export default function EquipmentPage() {
 
       {/* TAB 3: VẬT TƯ TIÊU HAO */}
       {activeTab === 'CONSUMABLES' && (
-        <div className="space-y-4">
-          <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap gap-3 items-center justify-between">
-            <input
-              type="text"
-              placeholder="Tìm vật tư tiêu hao..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-72 text-sm border border-slate-300 rounded-lg px-3 py-1.5"
-            />
-            <div className="text-xs text-slate-500">
-              Tổng số Vật tư: <strong>{filteredConsumables.length}</strong> mặt hàng
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
-                <tr>
-                  <th className="px-4 py-3">Mã Vật Tư</th>
-                  <th className="px-4 py-3">Tên Vật Tư Tiêu Hao</th>
-                  <th className="px-4 py-3">Nhóm Phân Loại</th>
-                  <th className="px-4 py-3">Đơn Vị Tính</th>
-                  <th className="px-4 py-3 text-center">Định Mức / Ca</th>
-                  <th className="px-4 py-3 text-center">Tồn Kho Hiện Tại</th>
-                  <th className="px-4 py-3">Ghi Chú</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredConsumables.map((c) => (
-                  <tr key={c.consumable_id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs font-bold text-teal-800">{c.consumable_id}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{c.ten}</td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{c.nhom}</td>
-                    <td className="px-4 py-3 text-xs text-slate-700">{c.dvt}</td>
-                    <td className="px-4 py-3 text-center font-bold text-slate-800">{c.dinh_muc_mac_dinh}</td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`inline-block px-2.5 py-0.5 rounded text-xs font-bold ${
-                        c.ton_kho > 20 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        {c.ton_kho} {c.dvt}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{c.ghi_chu || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ConsumablesManagerTab
+          db={db}
+          canManage={canManage}
+          canDeduct={canManage || canPerform(user, 'review_sim_class_tech') || canPerform(user, 'review_sim_class')}
+          search={search}
+          onSearchChange={setSearch}
+          execute={execute}
+          onOpenAddConsumable={() => setAddConsumableOpen(true)}
+        />
       )}
 
       {/* TAB 4: BẢO DƯỠNG & BẢO TRÌ ĐỊNH KỲ */}

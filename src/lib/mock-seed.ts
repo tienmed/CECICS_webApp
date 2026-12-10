@@ -1900,8 +1900,15 @@ export function buildMockSeed(now: Date = new Date()): DatabaseSnapshot {
     ],
 
     EquipmentCatalogs: amsSeed.EquipmentCatalogs,
-    Consumables: amsSeed.Consumables,
+    Consumables: amsSeed.Consumables.map((c) => ({
+      ...c,
+      tong_nhap_dau_vao: Number((c as { tong_nhap_dau_vao?: number }).tong_nhap_dau_vao) || c.ton_kho,
+      nguong_canh_bao:
+        Number((c as { nguong_canh_bao?: number }).nguong_canh_bao) ||
+        Math.max(c.dinh_muc_mac_dinh * 3, Math.ceil(c.ton_kho * 0.2)),
+    })),
     SimClassConsumables: [],
+    ConsumableTransactions: [],
 
     Equipment: amsSeed.Equipment as unknown as DatabaseSnapshot['Equipment'],
 
@@ -2370,6 +2377,8 @@ export function buildCleanDb(): DatabaseSnapshot {
     SwapRequests: [],
     SimClasses: [],
     SimClassEquipment: [],
+    SimClassConsumables: [],
+    ConsumableTransactions: [],
     EquipmentMaintenance: [],
     Incidents: [],
     IncidentImpacts: [],

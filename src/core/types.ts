@@ -88,6 +88,7 @@ export type SimClassEquipmentRecord = Rec<'SimClassEquipment'>;
 export type EquipmentCatalogRecord = Rec<'EquipmentCatalogs'>;
 export type ConsumableRecord = Rec<'Consumables'>;
 export type SimClassConsumableRecord = Rec<'SimClassConsumables'>;
+export type ConsumableTransactionRecord = Rec<'ConsumableTransactions'>;
 export type EquipmentRecord = Rec<'Equipment'>;
 export type EquipmentMaintenanceRecord = Rec<'EquipmentMaintenance'>;
 export type IncidentRecord = Rec<'Incidents'>;

@@ -20,6 +20,12 @@ const ALLOWED_ACTIONS: ActionName[] = [
   'approveLateSimClass',
   'updateEquipment',
   'createEquipment',
+  'upsertEquipmentCatalog',
+  'upsertConsumable',
+  'recordConsumableStockIn',
+  'deductConsumablesForClass',
+  'refundConsumableTransaction',
+  'autoDispatchEquipment',
   'updateEquipmentLocation',
   'recordEquipmentMaintenance',
   'reportIncident',
@@ -71,7 +77,7 @@ export async function POST(request: Request) {
           ? 403
           : err.code === 'NOT_FOUND'
             ? 404
-            : err.code.includes('CONFLICT') || err.code === 'DUPLICATE'
+            : err.code.includes('CONFLICT') || err.code === 'DUPLICATE' || err.code === 'CLASS_LOCKED'
               ? 409
               : 400;
       return NextResponse.json(

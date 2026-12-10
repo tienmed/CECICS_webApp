@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { findEquipmentConflicts, findRoomConflicts, parseRoomIds } from '@/core/conflict';
+import { suggestEquipmentAndConsumablesForLesson } from '@/core/equipment-dispatch';
 import { canPerform, canViewAllSimClasses, canViewSimClass } from '@/core/permissions';
 import { addDaysYmd, diffDaysYmd, formatVnDate, formatVnDateWithDay, todayVnYmd } from '@/core/time';
 import { parseSettings, ROLES, UNITS, type SimClassRecord } from '@/core/types';
@@ -14,6 +15,8 @@ import {
   computeItemTotal,
   defaultTimesForBuoi,
   generateRecurringSessions,
+  isSimClassLocked,
+  isSimSessionStarted,
   normalizeSimSessions,
   parseSimSessions,
   resolveSessionRoom,
@@ -32,7 +35,7 @@ export default function SimClassesPage() {
   const today = todayVnYmd();
 
   // Tab lọc
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 't7' | 'approved' | 'adjust'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 't7' | 'approved' | 'adjust' | 'locked'>('all');
 
   // Wizard state
   const [createOpen, setCreateOpen] = useState(false);
@@ -116,6 +119,7 @@ export default function SimClassesPage() {
     room_ids: [] as string[],
     ktv_phu_trach: '',
     equipment_ids: [] as string[],
+    consumables: [] as { consumable_id: string; so_luong: number; ghi_chu: string }[],
     trang_thai: 'Đã duyệt',
     ghi_chu_ky_thuat: '',
   });
@@ -131,6 +135,7 @@ export default function SimClassesPage() {
   const deptMap = useMemo(() => new Map(db.Departments.map((d) => [d.bo_mon_id, d])), [db.Departments]);
   const roomMap = useMemo(() => new Map(db.Rooms.map((r) => [r.room_id, r])), [db.Rooms]);
   const eqMap = useMemo(() => new Map(db.Equipment.map((e) => [e.equipment_id, e])), [db.Equipment]);
+  const consumableMap = useMemo(() => new Map((db.Consumables || []).map((c) => [c.consumable_id, c])), [db.Consumables]);
 
   const technicians = useMemo(
     () => db.Users.filter((u) => u.kich_hoat && (u.vai_tro.includes(ROLES.KY_THUAT) || u.don_vi === UNITS.KY_THUAT)),
@@ -181,6 +186,13 @@ export default function SimClassesPage() {
 
   function openTechReviewModal(sc: SimClassRecord) {
     const linked = db.SimClassEquipment.filter((l) => l.sim_id === sc.sim_id).map((l) => l.equipment_id);
+    const linkedConsumables = (db.SimClassConsumables || [])
+      .filter((l) => l.sim_id === sc.sim_id && (Number(l.so_luong) || 0) > 0)
+      .map((l) => ({
+        consumable_id: l.consumable_id,
+        so_luong: Number(l.so_luong) || 1,
+        ghi_chu: l.ghi_chu || '',
+      }));
     const initialRooms = parseRoomIds(sc.room_id);
     const simSessions = parseSimSessions(sc);
     const initialOverrides: Record<number, { room_id: string; ktv_phu_trach: string }> = {};
@@ -201,6 +213,7 @@ export default function SimClassesPage() {
       room_ids: initialRooms,
       ktv_phu_trach: sc.ktv_phu_trach || technicians[0]?.user_id || user.user_id,
       equipment_ids: linked,
+      consumables: linkedConsumables,
       trang_thai: sc.duyet_ky_thuat === 'Từ chối' ? 'Từ chối' : 'Đã duyệt',
       ghi_chu_ky_thuat: sc.ghi_chu_ky_thuat || '',
     });
@@ -276,6 +289,7 @@ export default function SimClassesPage() {
         decision: techForm.trang_thai === 'Từ chối' ? 'Từ chối' : 'Đã duyệt',
         room_ids: techForm.room_ids,
         equipment_ids: techForm.equipment_ids,
+        consumables: techForm.consumables.filter((c) => c.consumable_id && c.so_luong > 0),
         ktv_phu_trach: techForm.ktv_phu_trach,
         ghi_chu_ky_thuat: techForm.ghi_chu_ky_thuat,
         session_overrides: showTechOverrides && overridesList.length > 0 ? overridesList : undefined,
@@ -427,33 +441,44 @@ export default function SimClassesPage() {
   }, [db.SimClasses, user]);
 
   const filteredSimClasses = useMemo(() => {
+    const now = new Date();
     return scopedSimClasses.filter((sc) => {
+      const locked = isSimClassLocked(sc, now);
       if (activeTab === 'all') return true;
       if (activeTab === 'pending') {
-        return sc.trang_thai === 'Chờ rà soát' || sc.trang_thai === 'Cần xét đặc biệt';
+        return !locked && (sc.trang_thai === 'Chờ rà soát' || sc.trang_thai === 'Cần xét đặc biệt');
       }
       if (activeTab === 't7') {
         const days = diffDaysYmd(today, sc.ngay);
-        return days >= 0 && days <= 7;
+        return !locked && days >= 0 && days <= 7;
       }
       if (activeTab === 'approved') {
         return sc.trang_thai === 'Đã phê duyệt' || sc.trang_thai === 'Đã chốt giữ nguyên' || sc.trang_thai === 'Đã duyệt';
       }
       if (activeTab === 'adjust') {
-        return sc.trang_thai === 'Cần rà soát điều chỉnh';
+        return !locked && sc.trang_thai === 'Cần rà soát điều chỉnh';
+      }
+      if (activeTab === 'locked') {
+        return locked;
       }
       return true;
     });
   }, [scopedSimClasses, activeTab, today]);
 
   // KPIs được tính toán theo đúng phạm vi Bộ môn (hoặc toàn CECICS nếu là Admin/Lãnh đạo/Staff)
+  const kpiNow = new Date();
   const kpiTotal = scopedSimClasses.length;
-  const kpiPending = scopedSimClasses.filter((sc) => sc.trang_thai === 'Chờ rà soát' || sc.trang_thai === 'Cần xét đặc biệt').length;
+  const kpiLocked = scopedSimClasses.filter((sc) => isSimClassLocked(sc, kpiNow)).length;
+  const kpiPending = scopedSimClasses.filter(
+    (sc) => !isSimClassLocked(sc, kpiNow) && (sc.trang_thai === 'Chờ rà soát' || sc.trang_thai === 'Cần xét đặc biệt')
+  ).length;
   const kpiT7 = scopedSimClasses.filter((sc) => {
     const days = diffDaysYmd(today, sc.ngay);
-    return days >= 0 && days <= 7 && sc.trang_thai !== 'Đã hủy' && sc.trang_thai !== 'Từ chối';
+    return !isSimClassLocked(sc, kpiNow) && days >= 0 && days <= 7 && sc.trang_thai !== 'Đã hủy' && sc.trang_thai !== 'Từ chối';
   }).length;
-  const kpiAdjust = scopedSimClasses.filter((sc) => sc.trang_thai === 'Cần rà soát điều chỉnh').length;
+  const kpiAdjust = scopedSimClasses.filter(
+    (sc) => !isSimClassLocked(sc, kpiNow) && sc.trang_thai === 'Cần rà soát điều chỉnh'
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -517,6 +542,7 @@ export default function SimClassesPage() {
           { key: 't7', label: `Lớp sắp tới T-7 (${kpiT7})` },
           { key: 'approved', label: 'Đã phê duyệt / Đã chốt' },
           { key: 'adjust', label: `Cần điều chỉnh (${kpiAdjust})` },
+          { key: 'locked', label: `🔒 Đã chạy / Đã khóa (${kpiLocked})` },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -543,6 +569,9 @@ export default function SimClassesPage() {
             const linkedEqs = db.SimClassEquipment.filter((l) => l.sim_id === sc.sim_id).map(
               (l) => eqMap.get(l.equipment_id)?.ten || l.equipment_id
             );
+            const linkedConsumables = (db.SimClassConsumables || []).filter(
+              (l) => l.sim_id === sc.sim_id && (Number(l.so_luong) || 0) > 0
+            );
             const daysLeft = diffDaysYmd(today, sc.ngay);
 
             let statusTone: 'emerald' | 'red' | 'amber' | 'slate' | 'blue' = 'slate';
@@ -554,7 +583,8 @@ export default function SimClassesPage() {
             else if (sc.trang_thai === 'Chờ rà soát') statusTone = 'amber';
 
             const roomList = parseRoomIds(sc.room_id);
-            const isNear = daysLeft >= 0 && daysLeft <= 7;
+            const isLocked = isSimClassLocked(sc, kpiNow);
+            const isNear = !isLocked && daysLeft >= 0 && daysLeft <= 7;
             const scSessions = parseSimSessions(sc);
             const isMulti = scSessions.length > 1;
 
@@ -562,13 +592,15 @@ export default function SimClassesPage() {
               <div
                 key={sc.sim_id}
                 className={`bg-white rounded-xl border p-5 shadow-xs transition-shadow hover:shadow-md ${
-                  sc.trang_thai === 'Cần rà soát điều chỉnh'
-                    ? 'border-red-300 bg-red-50/20'
-                    : sc.trang_thai === 'Cần xét đặc biệt'
-                      ? 'border-amber-300 bg-amber-50/20'
-                      : isNear
-                        ? 'border-sky-300 bg-sky-50/10'
-                        : 'border-slate-200'
+                  isLocked
+                    ? 'border-slate-200 bg-slate-50/60'
+                    : sc.trang_thai === 'Cần rà soát điều chỉnh'
+                      ? 'border-red-300 bg-red-50/20'
+                      : sc.trang_thai === 'Cần xét đặc biệt'
+                        ? 'border-amber-300 bg-amber-50/20'
+                        : isNear
+                          ? 'border-sky-300 bg-sky-50/10'
+                          : 'border-slate-200'
                 }`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -578,6 +610,14 @@ export default function SimClassesPage() {
                         {sc.sim_id}
                       </span>
                       <Badge tone={statusTone}>{sc.trang_thai}</Badge>
+                      {isLocked && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 bg-slate-200/80 px-2.5 py-0.5 rounded-full border border-slate-300"
+                          title="Lớp đã diễn ra — đã khóa, không thể chỉnh sửa"
+                        >
+                          🔒 Đã chạy · Đã khóa
+                        </span>
+                      )}
                       {isMulti && (
                         <span className="text-xs font-bold text-teal-900 bg-teal-100/80 px-2 py-0.5 rounded-full border border-teal-300">
                           📅 Khóa học {scSessions.length} buổi
@@ -666,9 +706,17 @@ export default function SimClassesPage() {
                                     <td className="p-1.5 text-slate-700">{specificKtv ? `${specificKtv} (riêng)` : fallbackKtv}</td>
                                     <td className="p-1.5 text-center">
                                       <span className={`px-2 py-0.5 rounded text-2xs font-semibold ${
-                                        buoi.trang_thai_buoi === 'Hủy' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'
+                                        buoi.trang_thai_buoi === 'Hủy'
+                                          ? 'bg-red-100 text-red-700'
+                                          : isSimSessionStarted(buoi, kpiNow)
+                                            ? 'bg-slate-200 text-slate-700'
+                                            : 'bg-slate-100 text-slate-700'
                                       }`}>
-                                        {buoi.trang_thai_buoi || 'Kế hoạch'}
+                                        {buoi.trang_thai_buoi === 'Hủy'
+                                          ? 'Hủy'
+                                          : isSimSessionStarted(buoi, kpiNow)
+                                            ? '🔒 Đã chạy'
+                                            : buoi.trang_thai_buoi || 'Kế hoạch'}
                                       </span>
                                     </td>
                                   </tr>
@@ -701,6 +749,19 @@ export default function SimClassesPage() {
                           </span>
                         ) : null}
                         {linkedEqs.length > 0 && <span className="text-slate-600">· Đã gán {linkedEqs.length} thiết bị</span>}
+                        {linkedConsumables.length > 0 && (
+                          <span
+                            className="text-indigo-700 font-medium"
+                            title={linkedConsumables
+                              .map((lc) => {
+                                const con = consumableMap.get(lc.consumable_id);
+                                return `${con?.ten || lc.consumable_id}: ${lc.so_luong} ${con?.dvt || ''}`;
+                              })
+                              .join(', ')}
+                          >
+                            · Đã khấu trừ {linkedConsumables.length} loại vật tư
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -733,75 +794,86 @@ export default function SimClassesPage() {
                       <span>📄</span> Xuất PDF Ký Số E-Office
                     </a>
 
-                    {/* Nút Duyệt Hành chính */}
-                    {canReviewAdmin && sc.duyet_hanh_chinh !== 'Đã duyệt' && (
-                      <button
-                        onClick={() => openAdminReviewModal(sc)}
-                        className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
+                    {isLocked ? (
+                      <div
+                        className="px-3 py-2 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold text-center flex items-center justify-center gap-1.5 select-none"
+                        title="Lớp mô phỏng đã diễn ra và đã bị khóa, không cho phép thay đổi"
                       >
-                        🏛️ Duyệt Hành chính
-                      </button>
-                    )}
-
-                    {/* Nút Rà soát Kỹ thuật */}
-                    {canReviewTech && (
-                      <button
-                        onClick={() => openTechReviewModal(sc)}
-                        className="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
-                      >
-                        🛠️ Kỹ thuật: Gán Phòng &amp; TB
-                      </button>
-                    )}
-
-                    {/* Nút Phát thư nhắc T-7 cho Hành chính */}
-                    {canSendReminder && isNear && sc.trang_thai !== 'Đã chốt giữ nguyên' && (
-                      <button
-                        onClick={() => setReminderTarget(sc)}
-                        className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
-                      >
-                        ✉️ Phát thư nhắc T-7
-                      </button>
-                    )}
-
-                    {/* Nút Xác nhận hoặc Điều chỉnh cho Bộ môn / Hành chính xác nhận hộ */}
-                    {canRespondConfirmation && (canViewAllSimClasses(user) || user.user_id === sc.nguoi_dang_ky || user.bo_mon_id === sc.bo_mon_id) && (
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={() => {
-                            setConfirmTarget(sc);
-                            setConfirmResponseType('Giữ nguyên');
-                            setConfirmNote('Bộ môn xác nhận giữ nguyên đúng kế hoạch và danh mục thiết bị.');
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex-1 text-center transition-colors cursor-pointer"
-                          title="Xác nhận giữ nguyên kế hoạch"
-                        >
-                          ✅ Giữ nguyên
-                        </button>
-                        <button
-                          onClick={() => {
-                            setConfirmTarget(sc);
-                            setConfirmResponseType('Điều chỉnh');
-                            setConfirmNote('');
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex-1 text-center transition-colors cursor-pointer"
-                          title="Đề xuất điều chỉnh ngày giờ/thiết bị"
-                        >
-                          ✏️ Điều chỉnh
-                        </button>
+                        <span>🔒</span> Đã chạy · Khóa chỉnh sửa
                       </div>
-                    )}
+                    ) : (
+                      <>
+                        {/* Nút Duyệt Hành chính */}
+                        {canReviewAdmin && sc.duyet_hanh_chinh !== 'Đã duyệt' && (
+                          <button
+                            onClick={() => openAdminReviewModal(sc)}
+                            className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
+                          >
+                            🏛️ Duyệt Hành chính
+                          </button>
+                        )}
 
-                    {/* Nút xét duyệt trễ hạn cho Lãnh đạo */}
-                    {sc.trang_thai === 'Cần xét đặc biệt' && canApproveLate && (
-                      <button
-                        onClick={() => {
-                          setLateTarget(sc);
-                          setLateNote('');
-                        }}
-                        className="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
-                      >
-                        Xét duyệt trễ hạn
-                      </button>
+                        {/* Nút Rà soát Kỹ thuật */}
+                        {canReviewTech && (
+                          <button
+                            onClick={() => openTechReviewModal(sc)}
+                            className="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
+                          >
+                            🛠️ Kỹ thuật: Gán Phòng &amp; TB
+                          </button>
+                        )}
+
+                        {/* Nút Phát thư nhắc T-7 cho Hành chính */}
+                        {canSendReminder && isNear && sc.trang_thai !== 'Đã chốt giữ nguyên' && (
+                          <button
+                            onClick={() => setReminderTarget(sc)}
+                            className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
+                          >
+                            ✉️ Phát thư nhắc T-7
+                          </button>
+                        )}
+
+                        {/* Nút Xác nhận hoặc Điều chỉnh cho Bộ môn / Hành chính xác nhận hộ */}
+                        {canRespondConfirmation && (canViewAllSimClasses(user) || user.user_id === sc.nguoi_dang_ky || user.bo_mon_id === sc.bo_mon_id) && (
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => {
+                                setConfirmTarget(sc);
+                                setConfirmResponseType('Giữ nguyên');
+                                setConfirmNote('Bộ môn xác nhận giữ nguyên đúng kế hoạch và danh mục thiết bị.');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex-1 text-center transition-colors cursor-pointer"
+                              title="Xác nhận giữ nguyên kế hoạch"
+                            >
+                              ✅ Giữ nguyên
+                            </button>
+                            <button
+                              onClick={() => {
+                                setConfirmTarget(sc);
+                                setConfirmResponseType('Điều chỉnh');
+                                setConfirmNote('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex-1 text-center transition-colors cursor-pointer"
+                              title="Đề xuất điều chỉnh ngày giờ/thiết bị"
+                            >
+                              ✏️ Điều chỉnh
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Nút xét duyệt trễ hạn cho Lãnh đạo */}
+                        {sc.trang_thai === 'Cần xét đặc biệt' && canApproveLate && (
+                          <button
+                            onClick={() => {
+                              setLateTarget(sc);
+                              setLateNote('');
+                            }}
+                            className="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold text-center transition-colors cursor-pointer"
+                          >
+                            Xét duyệt trễ hạn
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1740,6 +1812,145 @@ export default function SimClassesPage() {
                   );
                 })}
               </div>
+            </div>
+
+            {/* Phân bổ & Khấu trừ Vật tư tiêu hao cho lớp */}
+            <div className="p-3 bg-indigo-50/50 rounded-xl border border-indigo-200 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-indigo-900">
+                  🧪 Áp &amp; Khấu trừ Vật tư Tiêu hao (tự động trừ kho theo chênh lệch)
+                </label>
+                <div className="flex items-center gap-2">
+                  {techReviewing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sug = suggestEquipmentAndConsumablesForLesson(
+                          {
+                            noi_dung: techReviewing.noi_dung,
+                            boi_canh_lam_sang: techReviewing.boi_canh_lam_sang,
+                            ky_nang_mong_doi: techReviewing.ky_nang_mong_doi,
+                            so_hoc_vien: techReviewing.so_hoc_vien,
+                            so_nhom: techReviewing.so_nhom,
+                            campus_id: techReviewing.campus_id,
+                          },
+                          db
+                        );
+                        if (sug.suggestedConsumables.length > 0) {
+                          setTechForm((prev) => ({
+                            ...prev,
+                            consumables: sug.suggestedConsumables.map((s) => ({
+                              consumable_id: s.consumable.consumable_id,
+                              so_luong: Math.min(s.so_luong_de_xuat, Math.max(1, s.ton_kho)),
+                              ghi_chu: `Gợi ý theo bài (${s.matchedKeywords.join(', ')})`,
+                            })),
+                          }));
+                        }
+                      }}
+                      className="text-2xs font-semibold text-teal-700 hover:underline cursor-pointer"
+                    >
+                      💡 Gợi ý theo bài học
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const unused = (db.Consumables || []).find(
+                        (c) => !techForm.consumables.some((x) => x.consumable_id === c.consumable_id)
+                      );
+                      const pick = unused || (db.Consumables || [])[0];
+                      if (!pick) return;
+                      setTechForm((prev) => ({
+                        ...prev,
+                        consumables: [
+                          ...prev.consumables,
+                          { consumable_id: pick.consumable_id, so_luong: Math.max(1, pick.dinh_muc_mac_dinh || 1), ghi_chu: '' },
+                        ],
+                      }));
+                    }}
+                    className="text-2xs font-bold text-indigo-700 hover:underline cursor-pointer"
+                  >
+                    + Thêm vật tư
+                  </button>
+                </div>
+              </div>
+
+              {techForm.consumables.length === 0 ? (
+                <div className="text-2xs text-slate-500">
+                  Chưa áp vật tư tiêu hao nào cho lớp này. Bấm “+ Thêm vật tư” hoặc “💡 Gợi ý theo bài học”.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {techForm.consumables.map((item, idx) => {
+                    const con = consumableMap.get(item.consumable_id);
+                    const oldAllocated = techReviewing
+                      ? (db.SimClassConsumables || [])
+                          .filter((r) => r.sim_id === techReviewing.sim_id && r.consumable_id === item.consumable_id)
+                          .reduce((acc, r) => acc + (Number(r.so_luong) || 0), 0)
+                      : 0;
+                    const delta = item.so_luong - oldAllocated;
+                    const ton = Number(con?.ton_kho) || 0;
+                    const tonSau = ton - delta;
+                    const over = tonSau < 0;
+                    return (
+                      <div
+                        key={idx}
+                        className={`p-2 rounded-lg border text-xs flex flex-wrap items-center gap-2 ${
+                          over ? 'bg-rose-50 border-rose-300' : 'bg-white border-indigo-100'
+                        }`}
+                      >
+                        <select
+                          value={item.consumable_id}
+                          onChange={(e) => {
+                            const next = [...techForm.consumables];
+                            next[idx] = { ...next[idx], consumable_id: e.target.value };
+                            setTechForm({ ...techForm, consumables: next });
+                          }}
+                          className="flex-1 min-w-[160px] border border-slate-300 rounded px-2 py-1 text-xs bg-white"
+                        >
+                          {(db.Consumables || []).map((c) => (
+                            <option key={c.consumable_id} value={c.consumable_id}>
+                              {c.consumable_id} — {c.ten} (Tồn: {c.ton_kho} {c.dvt})
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min={1}
+                          value={item.so_luong}
+                          onChange={(e) => {
+                            const next = [...techForm.consumables];
+                            next[idx] = { ...next[idx], so_luong: Math.max(1, Number(e.target.value)) };
+                            setTechForm({ ...techForm, consumables: next });
+                          }}
+                          className="w-16 border border-slate-300 rounded px-2 py-1 text-xs text-right font-bold"
+                        />
+                        <span className={`text-[11px] ${over ? 'text-rose-700 font-bold' : 'text-slate-500'}`}>
+                          {over
+                            ? `Thiếu ${Math.abs(tonSau)} ${con?.dvt || ''}`
+                            : delta > 0
+                              ? `Trừ ${delta} → còn ${tonSau}`
+                              : delta < 0
+                                ? `Hoàn ${Math.abs(delta)} → còn ${tonSau}`
+                                : `Giữ nguyên (${ton})`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTechForm({
+                              ...techForm,
+                              consumables: techForm.consumables.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="text-rose-600 hover:bg-rose-100 px-1.5 py-0.5 rounded"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Tùy chỉnh phòng & KTV riêng từng buổi cho khóa nhiều buổi */}

@@ -21,6 +21,8 @@ import { detectPendingEscalations, isEscalationExpired } from './analytics';
 import {
   type SimSessionItem,
   activeSimSessions,
+  isSimClassLocked,
+  isSimSessionStarted,
   normalizeSimSessions,
   parseSimSessions,
   resolveSessionRoom,
@@ -137,6 +139,15 @@ function validateTimeWindow(ngay: string, gio_bd: string, gio_kt: string) {
   }
 }
 
+function assertSimClassNotLocked(existing: SimClassRecord, now: Date) {
+  if (isSimClassLocked(existing, now)) {
+    throw new DomainError(
+      'CLASS_LOCKED',
+      `Lớp mô phỏng ${existing.sim_id} đã diễn ra và đã bị khóa, không thể thay đổi.`
+    );
+  }
+}
+
 /**
  * Thẩm định Kỹ thuật cho khóa học (1 hoặc nhiều buổi):
  *  - Gán chung phòng/KTV cho cả khóa (roomIds, ktv) + tùy chọn ghi đè phòng/KTV riêng từng buổi.
@@ -244,6 +255,142 @@ function validateSimClassAllocation(
   return updatedSessions;
 }
 
+export interface ConsumableAllocationInput {
+  consumable_id: string;
+  so_luong: number;
+  ghi_chu?: string;
+}
+
+function parseConsumableAllocations(raw: unknown): ConsumableAllocationInput[] {
+  if (!Array.isArray(raw)) return [];
+  const merged = new Map<string, ConsumableAllocationInput>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const consumable_id = String(rec.consumable_id || '').trim();
+    const so_luong = Number(rec.so_luong);
+    if (!consumable_id || !Number.isFinite(so_luong) || so_luong <= 0) continue;
+    const prev = merged.get(consumable_id);
+    if (prev) {
+      prev.so_luong += so_luong;
+      if (rec.ghi_chu) prev.ghi_chu = String(rec.ghi_chu).trim();
+    } else {
+      merged.set(consumable_id, {
+        consumable_id,
+        so_luong,
+        ghi_chu: String(rec.ghi_chu || '').trim(),
+      });
+    }
+  }
+  return Array.from(merged.values());
+}
+
+/**
+ * Đồng bộ vật tư tiêu hao gán cho một lớp mô phỏng (SimClass) theo cơ chế chênh lệch (delta):
+ * - Tăng số lượng -> kiểm tra đủ tồn kho -> khấu trừ ton_kho & ghi giao dịch 'Khấu trừ lớp'
+ * - Giảm số lượng / hủy / từ chối -> hoàn trả ton_kho & ghi giao dịch 'Hoàn trả'
+ */
+function syncSimClassConsumables(
+  store: DataStore,
+  db: DatabaseSnapshot,
+  actor: UserRecord,
+  sim: SimClassRecord,
+  requestedItems: ConsumableAllocationInput[],
+  now: Date,
+  reasonNote = ''
+) {
+  const year = Number(todayVnYmd(now).slice(0, 4));
+  const nowIso = nowVnIso(now);
+  const existingRows = (db.SimClassConsumables || []).filter((r) => r.sim_id === sim.sim_id);
+
+  const oldQtyMap = new Map<string, number>();
+  for (const row of existingRows) {
+    oldQtyMap.set(row.consumable_id, (oldQtyMap.get(row.consumable_id) || 0) + (Number(row.so_luong) || 0));
+  }
+
+  const newQtyMap = new Map<string, { so_luong: number; ghi_chu: string }>();
+  for (const item of requestedItems) {
+    newQtyMap.set(item.consumable_id, { so_luong: item.so_luong, ghi_chu: item.ghi_chu || '' });
+  }
+
+  const allIds = Array.from(new Set([...oldQtyMap.keys(), ...newQtyMap.keys()]));
+  if (allIds.length === 0) return;
+
+  // 1. Kiểm tra tồn kho trước khi ghi (atomic validation)
+  const shortageErrors: string[] = [];
+  for (const cid of allIds) {
+    const oldQty = oldQtyMap.get(cid) || 0;
+    const newQty = newQtyMap.get(cid)?.so_luong || 0;
+    const delta = newQty - oldQty;
+    if (delta > 0) {
+      const consumable = db.Consumables.find((c) => c.consumable_id === cid);
+      if (!consumable) {
+        shortageErrors.push(`Không tìm thấy mã vật tư "${cid}".`);
+      } else if ((Number(consumable.ton_kho) || 0) < delta) {
+        shortageErrors.push(
+          `${consumable.ten} (${cid}): cần khấu trừ thêm ${delta} ${consumable.dvt}, nhưng tồn kho chỉ còn ${consumable.ton_kho} ${consumable.dvt}.`
+        );
+      }
+    }
+  }
+  if (shortageErrors.length > 0) {
+    throw new DomainError('INSUFFICIENT_STOCK', `Không đủ tồn kho vật tư tiêu hao: ${shortageErrors.join(' ')}`);
+  }
+
+  // 2. Thực thi khấu trừ / hoàn trả và ghi sổ cái ConsumableTransactions
+  const existingTxIds = (db.ConsumableTransactions || []).map((t) => t.tx_id);
+  const targetLabel = `${sim.sim_id} — ${sim.noi_dung}`;
+
+  for (const cid of allIds) {
+    const oldQty = oldQtyMap.get(cid) || 0;
+    const newQty = newQtyMap.get(cid)?.so_luong || 0;
+    const delta = newQty - oldQty;
+    if (delta === 0) continue;
+
+    const consumable = db.Consumables.find((c) => c.consumable_id === cid);
+    if (!consumable) continue;
+
+    const tonTruoc = Number(consumable.ton_kho) || 0;
+    const tonSau = Math.max(0, tonTruoc - delta);
+    store.update('Consumables', cid, { ton_kho: tonSau });
+
+    const tx_id = nextId('VT', existingTxIds, year);
+    existingTxIds.push(tx_id);
+
+    const txRec = {
+      tx_id,
+      consumable_id: cid,
+      loai: delta > 0 ? 'Khấu trừ lớp' : 'Hoàn trả',
+      so_luong: -delta,
+      ton_truoc: tonTruoc,
+      ton_sau: tonSau,
+      target_type: 'sim_class',
+      target_id: sim.sim_id,
+      target_label: targetLabel,
+      ngay_giao_dich: sim.ngay || todayVnYmd(now),
+      nguoi_thuc_hien: actor.ho_ten || actor.email,
+      ghi_chu:
+        reasonNote ||
+        newQtyMap.get(cid)?.ghi_chu ||
+        (delta > 0 ? `Khấu trừ áp vào lớp mô phỏng ${sim.sim_id}` : `Hoàn trả vật tư từ lớp mô phỏng ${sim.sim_id}`),
+      tao_luc: nowIso,
+    };
+    store.append('ConsumableTransactions', txRec);
+  }
+
+  // 3. Cập nhật bảng liên kết SimClassConsumables
+  store.removeByPredicate('SimClassConsumables', (r) => r.sim_id === sim.sim_id);
+  requestedItems.forEach((item, idx) => {
+    store.append('SimClassConsumables', {
+      row_id: `${sim.sim_id}-VT-${idx + 1}`,
+      sim_id: sim.sim_id,
+      consumable_id: item.consumable_id,
+      so_luong: item.so_luong,
+      ghi_chu: item.ghi_chu || '',
+    });
+  });
+}
+
 export type ActionName =
   | 'createSession'
   | 'updateSession'
@@ -262,6 +409,9 @@ export type ActionName =
   | 'createEquipment'
   | 'upsertEquipmentCatalog'
   | 'upsertConsumable'
+  | 'recordConsumableStockIn'
+  | 'deductConsumablesForClass'
+  | 'refundConsumableTransaction'
   | 'autoDispatchEquipment'
   | 'recordEquipmentMaintenance'
   | 'updateEquipmentLocation'
@@ -1060,6 +1210,7 @@ export function executeAction(
       const ghi_chu = String(payload.ghi_chu || '').trim();
       const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existing, now);
       if (existing.trang_thai !== 'Cần xét đặc biệt') {
         throw new DomainError('INVALID_STATE', 'Lớp này không ở trạng thái Cần xét đặc biệt.');
       }
@@ -1099,6 +1250,7 @@ export function executeAction(
       const sim_id = String(payload.sim_id || '');
       const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existing, now);
       if (existing.trang_thai === 'Cần xét đặc biệt') {
         throw new DomainError('NEEDS_APPROVAL', 'Lớp đăng ký trễ cần Trưởng ĐV Kỹ thuật chấp thuận trước khi rà soát.');
       }
@@ -1124,6 +1276,15 @@ export function executeAction(
             equipment_id: eqId,
           });
         });
+
+        // Đồng bộ & khấu trừ vật tư tiêu hao nếu có truyền danh sách consumables
+        if (payload.consumables !== undefined) {
+          const requestedConsumables = parseConsumableAllocations(payload.consumables);
+          syncSimClassConsumables(store, db, actor, existing, requestedConsumables, now);
+        }
+      } else if (trang_thai === 'Từ chối') {
+        // Tự động hoàn trả vật tư tiêu hao đã khấu trừ (nếu có) khi từ chối lớp
+        syncSimClassConsumables(store, db, actor, existing, [], now, `Hoàn trả do từ chối lớp ${sim_id}`);
       }
 
       const techApproval = trang_thai === 'Từ chối' ? 'Từ chối' : 'Đã duyệt';
@@ -1170,6 +1331,7 @@ export function executeAction(
       const sim_id = String(payload.sim_id || '');
       const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existing, now);
       if (existing.trang_thai === 'Cần xét đặc biệt') {
         throw new DomainError('NEEDS_APPROVAL', 'Lớp đăng ký trễ cần Lãnh đạo hoặc Trưởng ĐV phê duyệt trước.');
       }
@@ -1180,6 +1342,7 @@ export function executeAction(
       let nextStatus = existing.trang_thai;
       if (decision === 'Từ chối') {
         nextStatus = 'Từ chối';
+        syncSimClassConsumables(store, db, actor, existing, [], now, `Hoàn trả do Hành chính từ chối lớp ${sim_id}`);
       } else if (decision === 'Đã duyệt') {
         if (existing.duyet_ky_thuat === 'Đã duyệt') {
           nextStatus = 'Đã phê duyệt';
@@ -1218,6 +1381,7 @@ export function executeAction(
       const sim_id = String(payload.sim_id || '');
       const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existing, now);
       if (existing.trang_thai === 'Cần xét đặc biệt') {
         throw new DomainError('NEEDS_APPROVAL', 'Lớp đăng ký trễ cần Trưởng ĐV Kỹ thuật chấp thuận trước.');
       }
@@ -1232,6 +1396,7 @@ export function executeAction(
       const ghi_chu_ky_thuat = String(payload.ghi_chu_ky_thuat ?? existing.ghi_chu_ky_thuat);
 
       if (decision === 'Từ chối') {
+        syncSimClassConsumables(store, db, actor, existing, [], now, `Hoàn trả do Kỹ thuật từ chối lớp ${sim_id}`);
         const updated = store.update('SimClasses', sim_id, {
           duyet_ky_thuat: 'Từ chối',
           trang_thai: 'Từ chối',
@@ -1245,6 +1410,12 @@ export function executeAction(
       const updatedSessions = validateSimClassAllocation(db, existing, roomIds, equipmentIds, payload.session_overrides);
       const hasOverrides = updatedSessions.some((s) => s.room_id || s.ktv_phu_trach);
       const sessionsJson = updatedSessions.length > 1 || hasOverrides ? JSON.stringify(updatedSessions) : existing.danh_sach_buoi_json || '';
+
+      // Đồng bộ & khấu trừ vật tư tiêu hao (nếu có truyền danh sách consumables)
+      if (payload.consumables !== undefined) {
+        const requestedConsumables = parseConsumableAllocations(payload.consumables);
+        syncSimClassConsumables(store, db, actor, existing, requestedConsumables, now);
+      }
 
       store.removeByPredicate('SimClassEquipment', (row) => row.sim_id === sim_id);
       equipmentIds.forEach((eqId, idx) => {
@@ -1295,6 +1466,7 @@ export function executeAction(
       const sim_id = String(payload.sim_id || '');
       const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existing, now);
 
       const updated = store.update('SimClasses', sim_id, {
         trang_thai: 'Nhắc xác nhận T-7',
@@ -1333,6 +1505,7 @@ export function executeAction(
       const phan_hoi = String(payload.phan_hoi_bo_mon || '').trim();
       const existing = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existing, now);
       if (!canViewSimClass(actor, existing)) {
         throw new DomainError('FORBIDDEN', 'Bạn chỉ có quyền phản hồi phiếu yêu cầu của Bộ môn mình.');
       }
@@ -1355,6 +1528,12 @@ export function executeAction(
         const next = current.map((s) => {
           const a = adjMap.get(s.buoi_so);
           if (!a) return s;
+          if (isSimSessionStarted(s, now)) {
+            throw new DomainError(
+              'CLASS_LOCKED',
+              `Buổi ${s.buoi_so} (${formatVnDate(s.ngay)}) đã diễn ra và đã bị khóa, không thể điều chỉnh hoặc hủy.`
+            );
+          }
           const cancel = Boolean(a.huy);
           const ngayMoi = String(a.ngay || s.ngay);
           const bdMoi = String(a.gio_bd || s.gio_bd);
@@ -1542,30 +1721,326 @@ export function executeAction(
 
       const existing = db.Consumables.find((c) => c.consumable_id === consumable_id);
       if (existing) {
+        const nextTonKho = payload.ton_kho !== undefined ? Math.max(0, Number(payload.ton_kho)) : existing.ton_kho;
+        const prevTongNhap = Number(existing.tong_nhap_dau_vao) > 0 ? Number(existing.tong_nhap_dau_vao) : existing.ton_kho;
+        const nextTongNhap =
+          payload.tong_nhap_dau_vao !== undefined
+            ? Math.max(0, Number(payload.tong_nhap_dau_vao))
+            : Math.max(prevTongNhap, nextTonKho);
+        const nextNguong =
+          payload.nguong_canh_bao !== undefined
+            ? Math.max(0, Number(payload.nguong_canh_bao))
+            : Number(existing.nguong_canh_bao) || 0;
+
         const updated = store.update('Consumables', consumable_id, {
           ten,
           nhom: String(payload.nhom ?? existing.nhom),
           dvt: String(payload.dvt ?? existing.dvt),
           dinh_muc_mac_dinh: payload.dinh_muc_mac_dinh !== undefined ? Number(payload.dinh_muc_mac_dinh) : existing.dinh_muc_mac_dinh,
-          ton_kho: payload.ton_kho !== undefined ? Number(payload.ton_kho) : existing.ton_kho,
+          ton_kho: nextTonKho,
+          tong_nhap_dau_vao: nextTongNhap,
+          nguong_canh_bao: nextNguong,
           ghi_chu: String(payload.ghi_chu ?? existing.ghi_chu),
         });
+
+        if (nextTonKho !== existing.ton_kho) {
+          const tx_id = nextId('VT', (db.ConsumableTransactions || []).map((t) => t.tx_id), year);
+          store.append('ConsumableTransactions', {
+            tx_id,
+            consumable_id,
+            loai: 'Điều chỉnh',
+            so_luong: nextTonKho - existing.ton_kho,
+            ton_truoc: existing.ton_kho,
+            ton_sau: nextTonKho,
+            target_type: 'manual',
+            target_id: '',
+            target_label: 'Điều chỉnh tồn kho trực tiếp',
+            ngay_giao_dich: todayVnYmd(now),
+            nguoi_thuc_hien: actor.ho_ten || actor.email,
+            ghi_chu: String(payload.ghi_chu || 'Điều chỉnh số lượng tồn kho').trim(),
+            tao_luc: nowIso,
+          });
+        }
+
         recordAudit(store, actor, 'UPDATE_CONSUMABLE', 'Consumables', consumable_id, existing, updated, now);
         return { data: updated };
       } else {
+        const initStock = Math.max(0, Number(payload.ton_kho) || 0);
+        const initInput = Math.max(initStock, Number(payload.tong_nhap_dau_vao) || initStock);
+        const initDinhMuc = Math.max(1, Number(payload.dinh_muc_mac_dinh) || 1);
+        const initNguong =
+          payload.nguong_canh_bao !== undefined && Number(payload.nguong_canh_bao) > 0
+            ? Number(payload.nguong_canh_bao)
+            : Math.max(initDinhMuc * 3, Math.ceil(initInput * 0.2));
+
         const rec = {
           consumable_id,
           ten,
           nhom: String(payload.nhom || 'Vật tư chung').trim(),
           dvt: String(payload.dvt || 'Cái').trim(),
-          dinh_muc_mac_dinh: Number(payload.dinh_muc_mac_dinh) || 1,
-          ton_kho: Number(payload.ton_kho) || 0,
+          dinh_muc_mac_dinh: initDinhMuc,
+          ton_kho: initStock,
+          tong_nhap_dau_vao: initInput,
+          nguong_canh_bao: initNguong,
           ghi_chu: String(payload.ghi_chu || '').trim(),
         };
         store.append('Consumables', rec);
+
+        if (initInput > 0) {
+          const tx_id = nextId('VT', (db.ConsumableTransactions || []).map((t) => t.tx_id), year);
+          store.append('ConsumableTransactions', {
+            tx_id,
+            consumable_id,
+            loai: 'Nhập kho',
+            so_luong: initInput,
+            ton_truoc: 0,
+            ton_sau: initStock,
+            target_type: 'manual',
+            target_id: '',
+            target_label: 'Nhập tồn đầu kỳ',
+            ngay_giao_dich: todayVnYmd(now),
+            nguoi_thuc_hien: actor.ho_ten || actor.email,
+            ghi_chu: rec.ghi_chu || 'Khởi tạo số lượng nhập đầu vào',
+            tao_luc: nowIso,
+          });
+        }
+
         recordAudit(store, actor, 'CREATE_CONSUMABLE', 'Consumables', consumable_id, null, rec, now);
         return { data: rec };
       }
+    }
+
+    case 'recordConsumableStockIn': {
+      if (!canPerform(actor, 'manage_equipment')) {
+        throw new DomainError('FORBIDDEN', 'Chỉ Đơn vị Kỹ thuật có quyền nhập kho vật tư tiêu hao.');
+      }
+      const consumable_id = String(payload.consumable_id || '').trim();
+      const so_luong = Number(payload.so_luong);
+      if (!consumable_id) throw new DomainError('VALIDATION', 'Vui lòng chọn vật tư tiêu hao.');
+      if (!Number.isFinite(so_luong) || so_luong <= 0) {
+        throw new DomainError('VALIDATION', 'Số lượng nhập kho phải lớn hơn 0.');
+      }
+      const existing = db.Consumables.find((c) => c.consumable_id === consumable_id);
+      if (!existing) throw new DomainError('NOT_FOUND', 'Không tìm thấy vật tư tiêu hao.');
+
+      const tonTruoc = Number(existing.ton_kho) || 0;
+      const tonSau = tonTruoc + so_luong;
+      const prevTongNhap = Number(existing.tong_nhap_dau_vao) > 0 ? Number(existing.tong_nhap_dau_vao) : tonTruoc;
+      const tongNhapMoi = prevTongNhap + so_luong;
+      const ngayGiaoDich = String(payload.ngay_giao_dich || todayVnYmd(now)).trim();
+      const ghiChu = String(payload.ghi_chu || '').trim() || 'Nhập bổ sung kho vật tư tiêu hao';
+
+      const updated = store.update('Consumables', consumable_id, {
+        ton_kho: tonSau,
+        tong_nhap_dau_vao: tongNhapMoi,
+      });
+
+      const tx_id = nextId('VT', (db.ConsumableTransactions || []).map((t) => t.tx_id), year);
+      const txRec = {
+        tx_id,
+        consumable_id,
+        loai: 'Nhập kho',
+        so_luong,
+        ton_truoc: tonTruoc,
+        ton_sau: tonSau,
+        target_type: 'manual',
+        target_id: String(payload.so_chung_tu || '').trim(),
+        target_label: String(payload.nha_cung_cap || 'Nhập kho bổ sung').trim(),
+        ngay_giao_dich: ngayGiaoDich,
+        nguoi_thuc_hien: actor.ho_ten || actor.email,
+        ghi_chu: ghiChu,
+        tao_luc: nowIso,
+      };
+      store.append('ConsumableTransactions', txRec);
+      recordAudit(store, actor, 'STOCK_IN_CONSUMABLE', 'Consumables', consumable_id, existing, updated, now);
+      return { data: { consumable: updated, transaction: txRec } };
+    }
+
+    case 'deductConsumablesForClass': {
+      if (
+        !canPerform(actor, 'manage_equipment') &&
+        !canPerform(actor, 'review_sim_class_tech') &&
+        !canPerform(actor, 'review_sim_class')
+      ) {
+        throw new DomainError('FORBIDDEN', 'Chỉ Đơn vị Kỹ thuật có quyền áp & khấu trừ vật tư tiêu hao cho lớp học.');
+      }
+      const target_type = String(payload.target_type || 'sim_class').trim();
+      const target_id = String(payload.target_id || '').trim();
+      if (!target_id) {
+        throw new DomainError('VALIDATION', 'Vui lòng chọn lớp học cần áp vật tư tiêu hao.');
+      }
+      const items = parseConsumableAllocations(payload.items);
+      if (items.length === 0) {
+        throw new DomainError('VALIDATION', 'Vui lòng chọn ít nhất 1 vật tư tiêu hao với số lượng > 0.');
+      }
+
+      // Xác định nhãn lớp học & ngày giao dịch
+      let target_label = String(payload.target_label || '').trim();
+      let ngay_giao_dich = String(payload.ngay_giao_dich || '').trim();
+      if (target_type === 'sim_class') {
+        const sim = db.SimClasses.find((s) => s.sim_id === target_id);
+        if (!sim) throw new DomainError('NOT_FOUND', `Không tìm thấy lớp mô phỏng ${target_id}.`);
+        if (!target_label) target_label = `${sim.sim_id} — ${sim.noi_dung}`;
+        if (!ngay_giao_dich) ngay_giao_dich = sim.ngay || todayVnYmd(now);
+      } else if (target_type === 'session') {
+        const ses = db.Sessions.find((s) => s.session_id === target_id);
+        if (!ses) throw new DomainError('NOT_FOUND', `Không tìm thấy buổi học ${target_id}.`);
+        if (!target_label) target_label = `${ses.lop || ses.session_id} — ${ses.bai_giang || ses.hoc_phan}`;
+        if (!ngay_giao_dich) ngay_giao_dich = ses.ngay || todayVnYmd(now);
+      } else if (target_type === 'cme_course') {
+        const cme = (db.CmeCourses || []).find((c) => c.course_id === target_id);
+        if (!cme) throw new DomainError('NOT_FOUND', `Không tìm thấy khóa CME ${target_id}.`);
+        if (!target_label) target_label = `${cme.ma_khoa} — ${cme.ten_khoa}`;
+        if (!ngay_giao_dich) ngay_giao_dich = cme.ngay_khai_giang || todayVnYmd(now);
+      } else {
+        if (!target_label) target_label = target_id;
+        if (!ngay_giao_dich) ngay_giao_dich = todayVnYmd(now);
+      }
+
+      // Kiểm tra đủ tồn kho cho toàn bộ danh sách (atomic)
+      const errors: string[] = [];
+      for (const item of items) {
+        const con = db.Consumables.find((c) => c.consumable_id === item.consumable_id);
+        if (!con) {
+          errors.push(`Không tìm thấy mã vật tư "${item.consumable_id}".`);
+        } else if ((Number(con.ton_kho) || 0) < item.so_luong) {
+          errors.push(
+            `${con.ten} (${con.consumable_id}): yêu cầu ${item.so_luong} ${con.dvt}, tồn kho chỉ còn ${con.ton_kho} ${con.dvt}.`
+          );
+        }
+      }
+      if (errors.length > 0) {
+        throw new DomainError('INSUFFICIENT_STOCK', `Không đủ tồn kho để khấu trừ: ${errors.join(' ')}`);
+      }
+
+      const existingTxIds = (db.ConsumableTransactions || []).map((t) => t.tx_id);
+      const createdTxs = [];
+      const commonNote = String(payload.ghi_chu || '').trim();
+
+      for (const item of items) {
+        const con = db.Consumables.find((c) => c.consumable_id === item.consumable_id)!;
+        const tonTruoc = Number(con.ton_kho) || 0;
+        const tonSau = tonTruoc - item.so_luong;
+        store.update('Consumables', con.consumable_id, { ton_kho: tonSau });
+
+        if (target_type === 'sim_class') {
+          const existingAlloc = (db.SimClassConsumables || []).find(
+            (r) => r.sim_id === target_id && r.consumable_id === con.consumable_id
+          );
+          if (existingAlloc) {
+            store.update('SimClassConsumables', existingAlloc.row_id, {
+              so_luong: (Number(existingAlloc.so_luong) || 0) + item.so_luong,
+              ghi_chu: item.ghi_chu || existingAlloc.ghi_chu,
+            });
+          } else {
+            const nextRowIdx = (db.SimClassConsumables || []).filter((r) => r.sim_id === target_id).length + 1;
+            store.append('SimClassConsumables', {
+              row_id: `${target_id}-VT-${nextRowIdx}-${Date.now().toString().slice(-3)}`,
+              sim_id: target_id,
+              consumable_id: con.consumable_id,
+              so_luong: item.so_luong,
+              ghi_chu: item.ghi_chu || commonNote,
+            });
+          }
+        }
+
+        const tx_id = nextId('VT', existingTxIds, year);
+        existingTxIds.push(tx_id);
+        const txRec = {
+          tx_id,
+          consumable_id: con.consumable_id,
+          loai: 'Khấu trừ lớp',
+          so_luong: -item.so_luong,
+          ton_truoc: tonTruoc,
+          ton_sau: tonSau,
+          target_type,
+          target_id,
+          target_label,
+          ngay_giao_dich,
+          nguoi_thuc_hien: actor.ho_ten || actor.email,
+          ghi_chu: item.ghi_chu || commonNote || `Khấu trừ áp vào lớp ${target_label}`,
+          tao_luc: nowIso,
+        };
+        store.append('ConsumableTransactions', txRec);
+        createdTxs.push(txRec);
+      }
+
+      recordAudit(store, actor, 'DEDUCT_CONSUMABLES_FOR_CLASS', 'ConsumableTransactions', target_id, null, createdTxs, now);
+      return { data: { target_type, target_id, target_label, transactions: createdTxs } };
+    }
+
+    case 'refundConsumableTransaction': {
+      if (
+        !canPerform(actor, 'manage_equipment') &&
+        !canPerform(actor, 'review_sim_class_tech')
+      ) {
+        throw new DomainError('FORBIDDEN', 'Chỉ Đơn vị Kỹ thuật có quyền hoàn trả vật tư tiêu hao.');
+      }
+      const tx_id = String(payload.tx_id || '').trim();
+      const origTx = (db.ConsumableTransactions || []).find((t) => t.tx_id === tx_id);
+      if (!origTx) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu giao dịch vật tư.');
+      if (origTx.loai !== 'Khấu trừ lớp') {
+        throw new DomainError('VALIDATION', 'Chỉ được hoàn trả đối với phiếu thuộc loại "Khấu trừ lớp".');
+      }
+
+      const origQty = Math.abs(Number(origTx.so_luong) || 0);
+      const alreadyRefunded = (db.ConsumableTransactions || [])
+        .filter((t) => t.loai === 'Hoàn trả' && t.ghi_chu.includes(`[Ref:${tx_id}]`))
+        .reduce((acc, t) => acc + Math.abs(Number(t.so_luong) || 0), 0);
+      const remainingRefundable = Math.max(0, origQty - alreadyRefunded);
+      if (remainingRefundable <= 0) {
+        throw new DomainError('VALIDATION', 'Phiếu khấu trừ này đã được hoàn trả toàn bộ.');
+      }
+
+      const requestedQty = payload.so_luong !== undefined ? Number(payload.so_luong) : remainingRefundable;
+      if (!Number.isFinite(requestedQty) || requestedQty <= 0 || requestedQty > remainingRefundable) {
+        throw new DomainError(
+          'VALIDATION',
+          `Số lượng hoàn trả phải nằm trong khoảng từ 1 đến ${remainingRefundable}.`
+        );
+      }
+
+      const con = db.Consumables.find((c) => c.consumable_id === origTx.consumable_id);
+      if (!con) throw new DomainError('NOT_FOUND', 'Không tìm thấy vật tư tiêu hao tương ứng.');
+
+      const tonTruoc = Number(con.ton_kho) || 0;
+      const tonSau = tonTruoc + requestedQty;
+      const updatedCon = store.update('Consumables', con.consumable_id, { ton_kho: tonSau });
+
+      if (origTx.target_type === 'sim_class' && origTx.target_id) {
+        const alloc = (db.SimClassConsumables || []).find(
+          (r) => r.sim_id === origTx.target_id && r.consumable_id === con.consumable_id
+        );
+        if (alloc) {
+          const nextAllocQty = Math.max(0, (Number(alloc.so_luong) || 0) - requestedQty);
+          if (nextAllocQty === 0) {
+            store.removeByPredicate('SimClassConsumables', (r) => r.row_id === alloc.row_id);
+          } else {
+            store.update('SimClassConsumables', alloc.row_id, { so_luong: nextAllocQty });
+          }
+        }
+      }
+
+      const newTxId = nextId('VT', (db.ConsumableTransactions || []).map((t) => t.tx_id), year);
+      const noteText = String(payload.ghi_chu || 'Hoàn trả vật tư dư sau lớp học').trim();
+      const refundTx = {
+        tx_id: newTxId,
+        consumable_id: con.consumable_id,
+        loai: 'Hoàn trả',
+        so_luong: requestedQty,
+        ton_truoc: tonTruoc,
+        ton_sau: tonSau,
+        target_type: origTx.target_type,
+        target_id: origTx.target_id,
+        target_label: origTx.target_label,
+        ngay_giao_dich: todayVnYmd(now),
+        nguoi_thuc_hien: actor.ho_ten || actor.email,
+        ghi_chu: `${noteText} [Ref:${tx_id}]`,
+        tao_luc: nowIso,
+      };
+      store.append('ConsumableTransactions', refundTx);
+      recordAudit(store, actor, 'REFUND_CONSUMABLE_TX', 'ConsumableTransactions', newTxId, origTx, refundTx, now);
+      return { data: { consumable: updatedCon, transaction: refundTx } };
     }
 
     case 'autoDispatchEquipment': {
@@ -1575,6 +2050,7 @@ export function executeAction(
       const sim_id = String(payload.sim_id || '');
       const existingSim = db.SimClasses.find((s) => s.sim_id === sim_id);
       if (!existingSim) throw new DomainError('NOT_FOUND', 'Không tìm thấy lớp mô phỏng.');
+      assertSimClassNotLocked(existingSim, now);
 
       const catalog_id = payload.catalog_id ? String(payload.catalog_id) : undefined;
       const count = Number(payload.count) || 1;

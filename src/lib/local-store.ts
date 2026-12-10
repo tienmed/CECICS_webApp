@@ -36,6 +36,22 @@ function ensureFile(): DatabaseSnapshot {
         inMemoryDb.CmeAssessments = clean.CmeAssessments || [];
         inMemoryDb.CmeCourses = clean.CmeCourses || [];
       }
+      if (!inMemoryDb.SimClassConsumables) {
+        inMemoryDb.SimClassConsumables = [];
+      }
+      if (!inMemoryDb.ConsumableTransactions) {
+        inMemoryDb.ConsumableTransactions = [];
+      }
+      if (Array.isArray(inMemoryDb.Consumables)) {
+        inMemoryDb.Consumables = inMemoryDb.Consumables.map((c) => ({
+          ...c,
+          tong_nhap_dau_vao: Number(c.tong_nhap_dau_vao) > 0 ? Number(c.tong_nhap_dau_vao) : Number(c.ton_kho) || 0,
+          nguong_canh_bao:
+            Number(c.nguong_canh_bao) > 0
+              ? Number(c.nguong_canh_bao)
+              : Math.max((Number(c.dinh_muc_mac_dinh) || 1) * 3, Math.ceil((Number(c.ton_kho) || 0) * 0.2)),
+        }));
+      }
       return inMemoryDb;
     }
   } catch (readErr) {
