@@ -2,11 +2,13 @@ import {
   type DatabaseSnapshot,
   type EscalationRecord,
   type EquipmentRecord,
+  type SimClassRecord,
   type UserRecord,
   parseSettings,
   ROLES,
   UNITS,
 } from './types';
+import { activeSimSessions, resolveSessionRoom } from './sim-sessions';
 import { isCecicsInternalStaff } from './cecics-staff';
 import {
   countWorkingDays,
@@ -40,6 +42,165 @@ export interface EquipmentGroupUsageRow {
   brokenCount: number;
   maintenanceCount: number;
   assignedClasses: number;
+  requestedClasses: number;
+}
+
+function normalizeViText(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+const EQUIPMENT_GROUP_KEYWORDS: { groupHint: string; keywords: string[] }[] = [
+  {
+    groupHint: 'sieu am',
+    keywords: ['sieu am', 'doppler', 'voluson', 'dau do', 'x-quang', 'x quang', 'chan doan hinh anh', 'ct ', 'mri'],
+  },
+  {
+    groupHint: 'hoi suc',
+    keywords: [
+      'hoi suc',
+      'cap cuu',
+      'cpr',
+      'aed',
+      'soc dien',
+      'noi khi quan',
+      'tho may',
+      'monitor',
+      'tim mach',
+      'ecg',
+      'dien tam do',
+      'resusci',
+      'simman',
+    ],
+  },
+  {
+    groupHint: 'tiem truyen',
+    keywords: [
+      'tiem',
+      'truyen',
+      'ven',
+      'catheter',
+      'khau',
+      'phau thuat',
+      'noi soi',
+      'can thiep',
+      'ong thong',
+      'sinh thiet',
+      'choc do',
+    ],
+  },
+  {
+    groupHint: 'san phu khoa',
+    keywords: ['san ', 'phu khoa', 'sinh de', 'nhu nhi', 'so sinh', 'nhi khoa', 'tre em', 'tu cung', 'noelle', 'tory'],
+  },
+  {
+    groupHint: 'tham kham',
+    keywords: ['tham kham', 'kham ', 'ong nghe', 'huyet ap', 'soi tai', 'soi day mat', 'chan doan lam sang'],
+  },
+  {
+    groupHint: 'noi that',
+    keywords: ['giuong', 'xe day', 'tu thuoc', 'den mo', 'ban kham', 'noi that'],
+  },
+];
+
+function inferRequestedEquipmentGroups(
+  sc: SimClassRecord,
+  db: DatabaseSnapshot,
+  validGroups: Set<string>
+): Set<string> {
+  const matched = new Set<string>();
+  const rawNames: string[] = [];
+
+  if (sc.danh_muc_mo_hinh_json) {
+    try {
+      const parsed = JSON.parse(sc.danh_muc_mo_hinh_json);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (!item || typeof item !== 'object') continue;
+          const loai = normalizeViText(String((item as Record<string, unknown>).loai || ''));
+          if (loai === 'vat_tu' || loai === 'vattu') continue;
+          const ten = String((item as Record<string, unknown>).ten || '').trim();
+          const nhom = String((item as Record<string, unknown>).nhom || '').trim();
+          if (nhom && validGroups.has(nhom)) matched.add(nhom);
+          if (ten) rawNames.push(ten);
+        }
+      }
+    } catch {
+      /* ignore invalid JSON and fall back to thiet_bi_yeu_cau */
+    }
+  }
+
+  if (rawNames.length === 0 && sc.thiet_bi_yeu_cau) {
+    for (const part of sc.thiet_bi_yeu_cau.split(/[+,;\n]/)) {
+      const trimmed = part.trim();
+      if (trimmed) rawNames.push(trimmed);
+    }
+  }
+
+  if (rawNames.length === 0) return matched;
+
+  const catalogEntries = db.EquipmentCatalogs.map((c) => ({
+    nhom: c.nhom,
+    normTen: normalizeViText(c.ten),
+  })).filter((c) => c.nhom && validGroups.has(c.nhom) && c.normTen.length >= 4);
+
+  const equipmentEntries = db.Equipment.map((e) => ({
+    nhom: e.nhom,
+    normTen: normalizeViText(e.ten),
+  })).filter((e) => e.nhom && validGroups.has(e.nhom) && e.normTen.length >= 4);
+
+  const validGroupList = Array.from(validGroups).map((nhom) => ({
+    nhom,
+    norm: normalizeViText(nhom),
+  }));
+
+  for (const name of rawNames) {
+    const norm = normalizeViText(name);
+    if (!norm) continue;
+    let itemMatched = false;
+
+    // 1. Direct match against EquipmentCatalogs / Equipment names
+    for (const c of catalogEntries) {
+      if (norm.includes(c.normTen) || c.normTen.includes(norm)) {
+        matched.add(c.nhom);
+        itemMatched = true;
+      }
+    }
+    if (!itemMatched) {
+      for (const e of equipmentEntries) {
+        if (norm.includes(e.normTen) || e.normTen.includes(norm)) {
+          matched.add(e.nhom);
+          itemMatched = true;
+        }
+      }
+    }
+
+    // 2. Domain keyword fallback mapped to existing AMS group names
+    if (!itemMatched) {
+      for (const rule of EQUIPMENT_GROUP_KEYWORDS) {
+        if (rule.keywords.some((kw) => norm.includes(kw))) {
+          const target = validGroupList.find((g) => g.norm.includes(rule.groupHint));
+          if (target) {
+            matched.add(target.nhom);
+            itemMatched = true;
+          }
+        }
+      }
+    }
+
+    // 3. Last-resort fallback to general skills models group if item mentions "mo hinh"
+    if (!itemMatched && norm.includes('mo hinh')) {
+      const generalGroup = validGroupList.find((g) => g.norm.includes('ky nang chung'));
+      if (generalGroup) matched.add(generalGroup.nhom);
+    }
+  }
+
+  return matched;
 }
 
 export interface LecturerSessionDetail {
@@ -151,13 +312,27 @@ export function computeDashboardMetrics(
   const activeSessions = db.Sessions.filter(
     (s) => s.trang_thai !== 'Đã hủy' && inRange(s.ngay) && matchCampus(s.campus_id)
   );
-  const activeSims = db.SimClasses.filter(
-    (sc) =>
-      sc.trang_thai !== 'Đã hủy' &&
-      sc.trang_thai !== 'Từ chối' &&
-      inRange(sc.ngay) &&
-      matchCampus(sc.campus_id)
-  );
+  const activeSimSessionsMap = new Map<string, ReturnType<typeof activeSimSessions>>();
+  const activeSims = db.SimClasses.filter((sc) => {
+    if (sc.trang_thai === 'Đã hủy' || sc.trang_thai === 'Từ chối' || !matchCampus(sc.campus_id)) {
+      return false;
+    }
+    const sessions = activeSimSessions(sc);
+    const sessionsInPeriod = sessions.filter((ss) => inRange(ss.ngay));
+    if (sessionsInPeriod.length > 0) {
+      activeSimSessionsMap.set(sc.sim_id, sessionsInPeriod);
+      return true;
+    }
+    if (sessions.length === 0) {
+      const rangeHit =
+        inRange(sc.ngay) || (Boolean(sc.ngay_kt) && sc.ngay <= period.end && sc.ngay_kt >= period.start);
+      if (rangeHit) {
+        activeSimSessionsMap.set(sc.sim_id, []);
+        return true;
+      }
+    }
+    return false;
+  });
 
   // 1. Room utilization
   const parseRoomList = (roomIdStr: string) =>
@@ -174,11 +349,23 @@ export function computeDashboardMetrics(
     }
   }
   for (const sc of activeSims) {
-    if (!sc.room_id) continue;
-    const dur = durationHours(sc.gio_bd, sc.gio_kt);
-    for (const rId of parseRoomList(sc.room_id)) {
-      bookedByRoom.set(rId, (bookedByRoom.get(rId) || 0) + dur);
-      roomSessionCountMap.set(rId, (roomSessionCountMap.get(rId) || 0) + 1);
+    const sessionsInPeriod = activeSimSessionsMap.get(sc.sim_id) || [];
+    if (sessionsInPeriod.length > 0) {
+      for (const ss of sessionsInPeriod) {
+        const roomStr = resolveSessionRoom(sc, ss);
+        if (!roomStr) continue;
+        const dur = durationHours(ss.gio_bd || sc.gio_bd, ss.gio_kt || sc.gio_kt);
+        for (const rId of parseRoomList(roomStr)) {
+          bookedByRoom.set(rId, (bookedByRoom.get(rId) || 0) + dur);
+          roomSessionCountMap.set(rId, (roomSessionCountMap.get(rId) || 0) + 1);
+        }
+      }
+    } else if (sc.room_id) {
+      const dur = durationHours(sc.gio_bd, sc.gio_kt);
+      for (const rId of parseRoomList(sc.room_id)) {
+        bookedByRoom.set(rId, (bookedByRoom.get(rId) || 0) + dur);
+        roomSessionCountMap.set(rId, (roomSessionCountMap.get(rId) || 0) + 1);
+      }
     }
   }
 
@@ -207,12 +394,23 @@ export function computeDashboardMetrics(
     };
   });
 
-  // 2. Equipment groups usage
+  // 2. Equipment groups usage (đã gán chính thức + đang yêu cầu chờ Kỹ thuật gán)
   const simIdsInPeriod = new Set(activeSims.map((s) => s.sim_id));
   const eqUsageCount = new Map<string, number>();
+  const eqGroupById = new Map<string, string>();
+  for (const e of db.Equipment) {
+    eqGroupById.set(e.equipment_id, e.nhom);
+  }
+  const assignedGroupsBySim = new Map<string, Set<string>>();
   for (const link of db.SimClassEquipment) {
     if (!simIdsInPeriod.has(link.sim_id)) continue;
     eqUsageCount.set(link.equipment_id, (eqUsageCount.get(link.equipment_id) || 0) + 1);
+    const eqGroup = eqGroupById.get(link.equipment_id);
+    if (eqGroup) {
+      const set = assignedGroupsBySim.get(link.sim_id) || new Set<string>();
+      set.add(eqGroup);
+      assignedGroupsBySim.set(link.sim_id, set);
+    }
   }
   const eqFiltered = db.Equipment.filter((e) => e.trang_thai !== 'Thanh lý' && matchCampus(e.campus_id));
   const groupMap = new Map<string, EquipmentGroupUsageRow>();
@@ -224,6 +422,7 @@ export function computeDashboardMetrics(
       brokenCount: 0,
       maintenanceCount: 0,
       assignedClasses: 0,
+      requestedClasses: 0,
     };
     g.totalCount++;
     if (e.trang_thai === 'Hoạt động') g.activeCount++;
@@ -232,7 +431,23 @@ export function computeDashboardMetrics(
     g.assignedClasses += eqUsageCount.get(e.equipment_id) || 0;
     groupMap.set(e.nhom, g);
   }
-  const equipmentGroups = Array.from(groupMap.values()).sort((a, b) => b.assignedClasses - a.assignedClasses);
+
+  const validGroups = new Set(groupMap.keys());
+  for (const sc of activeSims) {
+    const assignedGroups = assignedGroupsBySim.get(sc.sim_id);
+    const requestedGroups = inferRequestedEquipmentGroups(sc, db, validGroups);
+    for (const nhom of requestedGroups) {
+      if (assignedGroups?.has(nhom)) continue;
+      const g = groupMap.get(nhom);
+      if (g) g.requestedClasses += 1;
+    }
+  }
+
+  const equipmentGroups = Array.from(groupMap.values()).sort(
+    (a, b) =>
+      b.assignedClasses + b.requestedClasses - (a.assignedClasses + a.requestedClasses) ||
+      b.totalCount - a.totalCount
+  );
 
   // 3. Lecturer workload & overload warning (chỉ tính Giảng viên cơ hữu CECICS: 18 CBNV chính thức + 2 GV kiêm nhiệm FTE 50%)
   const deptNameMap = new Map(db.Departments.map((d) => [d.bo_mon_id, d.ten]));

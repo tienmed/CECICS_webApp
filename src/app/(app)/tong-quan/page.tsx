@@ -304,7 +304,17 @@ export default function DashboardPage() {
 
         {/* Equipment group status */}
         {(isLeader || isKT) && (
-          <Card title="Tình trạng & Tần suất nhóm thiết bị" subtitle="Số lượng thiết bị theo trạng thái và số lớp đã gán">
+          <Card
+            title="Tình trạng & Tần suất nhóm thiết bị"
+            subtitle="Số lượng thiết bị theo trạng thái, lớp đang yêu cầu (chờ KT gán) và lượt đã gán chính thức"
+            action={
+              metrics.equipmentGroups.some((g) => g.requestedClasses > 0) ? (
+                <Link href="/lop-mo-phong" className="text-xs text-amber-700 font-medium hover:underline">
+                  Duyệt & gán thiết bị →
+                </Link>
+              ) : undefined
+            }
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -313,6 +323,7 @@ export default function DashboardPage() {
                     <th className="pb-2 text-center">Hoạt động</th>
                     <th className="pb-2 text-center">Bảo trì</th>
                     <th className="pb-2 text-center">Hỏng</th>
+                    <th className="pb-2 text-center">Chờ gán (yêu cầu)</th>
                     <th className="pb-2 text-right">Lượt gán lớp</th>
                   </tr>
                 </thead>
@@ -328,6 +339,19 @@ export default function DashboardPage() {
                       </td>
                       <td className="py-2.5 text-center">
                         <Badge tone={g.brokenCount > 0 ? 'red' : 'slate'}>{g.brokenCount}</Badge>
+                      </td>
+                      <td className="py-2.5 text-center">
+                        {g.requestedClasses > 0 ? (
+                          <Link
+                            href="/lop-mo-phong"
+                            title="Lớp đã đăng ký nhu cầu thiết bị nhưng Kỹ thuật chưa gán mã tài sản chính thức"
+                            className="inline-block hover:opacity-80"
+                          >
+                            <Badge tone="amber">{g.requestedClasses} lớp</Badge>
+                          </Link>
+                        ) : (
+                          <span className="text-slate-400">0</span>
+                        )}
                       </td>
                       <td className="py-2.5 text-right font-semibold text-teal-800">{g.assignedClasses}</td>
                     </tr>

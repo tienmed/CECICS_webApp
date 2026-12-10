@@ -320,3 +320,106 @@ describe('Dual-Key Verification Locks State Machine', () => {
     expect(res4.unlock_requested).toBe(false);
   });
 });
+
+describe('Equipment Group Demand & Multi-Session SimClass Analytics', () => {
+  it('tracks requested equipment groups for pending multi-session ultrasound classes across months without double counting once assigned', () => {
+    const db = buildMockSeed(new Date('2026-12-10T08:00:00Z'));
+    db.SimClasses = [
+      {
+        sim_id: 'MP-TEST-US-K54',
+        bo_mon_id: 'BM-CDHA',
+        nguoi_dang_ky: 'U-2026-0001',
+        giang_vien_phu_trach: 'BS. Siêu âm',
+        sdt_lien_he: '0909000001',
+        email_lien_he: 'us@pnt.edu.vn',
+        nguoi_ho_tro: '',
+        doi_tuong_hoc_vien: 'Bác sĩ CME',
+        ngay: '2026-12-07',
+        gio_bd: '08:00',
+        gio_kt: '11:30',
+        campus_id: 'TN',
+        buoi_hoc: 'Sáng',
+        noi_dung: 'Khóa học Siêu âm tổng quát thực hành K54',
+        so_hoc_vien: 20,
+        so_nhom: 5,
+        so_hv_moi_nhom: 4,
+        nhu_cau_sp: 'Không',
+        boi_canh_lam_sang: '',
+        muc_tieu_dao_tao: '',
+        ky_nang_mong_doi: '',
+        thiet_bi_yeu_cau: '2 Máy siêu âm Doppler 4D + 2 Mô hình thực hành siêu âm bụng',
+        danh_muc_mo_hinh_json: JSON.stringify([
+          { loai: 'mo_hinh', ten: 'Mô hình thực hành siêu âm bụng tổng quát', dvt: 'Mô hình', sl_nhom: 1, sl_tong: 5 },
+          { loai: 'dung_cu', ten: 'Máy siêu âm màu Doppler 4D Voluson E8', dvt: 'Máy', sl_nhom: 1, sl_tong: 5 },
+          { loai: 'vat_tu', ten: 'Gel siêu âm y tế 5 lít', dvt: 'Bình', sl_nhom: 2, sl_tong: 10 },
+        ]),
+        so_buoi: 2,
+        ngay_kt: '2027-01-15',
+        danh_sach_buoi_json: JSON.stringify([
+          { buoi_so: 1, ngay: '2026-12-07', buoi_hoc: 'Sáng', gio_bd: '08:00', gio_kt: '11:30', trang_thai_buoi: 'Kế hoạch' },
+          { buoi_so: 2, ngay: '2027-01-15', buoi_hoc: 'Sáng', gio_bd: '08:00', gio_kt: '11:30', trang_thai_buoi: 'Kế hoạch' },
+        ]),
+        room_id: db.Rooms[0]?.room_id || 'P-2026-0007',
+        ktv_phu_trach: '',
+        duyet_hanh_chinh: 'Chờ',
+        duyet_ky_thuat: 'Chờ',
+        trang_thai: 'Cần xét đặc biệt',
+        dang_ky_tre: true,
+        ghi_chu_hanh_chinh: '',
+        ghi_chu_ky_thuat: '',
+        ngay_nhac_t7: '',
+        phan_hoi_bo_mon: '',
+        ly_do_dieu_chinh: '',
+        tao_luc: '2026-12-06T08:00:00Z',
+        cap_nhat_luc: '2026-12-06T08:00:00Z',
+      },
+    ];
+    db.SimClassEquipment = [];
+
+    // Ensure at least 1 ultrasound equipment exists in seed
+    const usEq = db.Equipment.find((e) => e.nhom === 'Chẩn đoán hình ảnh & Siêu âm');
+    expect(usEq).toBeDefined();
+
+    // 1. December 2026: pending class appears in requestedClasses (1), assignedClasses (0)
+    const decMetrics = computeDashboardMetrics(db, {
+      periodKind: 'month',
+      year: 2026,
+      periodIndex: 12,
+      campusId: 'ALL',
+      now: new Date('2026-12-10T08:00:00Z'),
+    });
+    const decUsGroup = decMetrics.equipmentGroups.find((g) => g.nhom === 'Chẩn đoán hình ảnh & Siêu âm');
+    expect(decUsGroup).toBeDefined();
+    expect(decUsGroup!.requestedClasses).toBe(1);
+    expect(decUsGroup!.assignedClasses).toBe(0);
+
+    // 2. January 2027: multi-session class still counted in Jan 2027
+    const janMetrics = computeDashboardMetrics(db, {
+      periodKind: 'month',
+      year: 2027,
+      periodIndex: 1,
+      campusId: 'ALL',
+      now: new Date('2027-01-10T08:00:00Z'),
+    });
+    const janUsGroup = janMetrics.equipmentGroups.find((g) => g.nhom === 'Chẩn đoán hình ảnh & Siêu âm');
+    expect(janMetrics.summary.totalSimClasses).toBe(1);
+    expect(janUsGroup!.requestedClasses).toBe(1);
+
+    // 3. Once officially assigned in SimClassEquipment, assignedClasses = 1 and requestedClasses = 0 (no double count)
+    db.SimClassEquipment.push({
+      row_id: 'MP-TEST-US-K54-1',
+      sim_id: 'MP-TEST-US-K54',
+      equipment_id: usEq!.equipment_id,
+    });
+    const afterAssign = computeDashboardMetrics(db, {
+      periodKind: 'month',
+      year: 2026,
+      periodIndex: 12,
+      campusId: 'ALL',
+      now: new Date('2026-12-10T08:00:00Z'),
+    });
+    const afterUsGroup = afterAssign.equipmentGroups.find((g) => g.nhom === 'Chẩn đoán hình ảnh & Siêu âm');
+    expect(afterUsGroup!.assignedClasses).toBe(1);
+    expect(afterUsGroup!.requestedClasses).toBe(0);
+  });
+});
