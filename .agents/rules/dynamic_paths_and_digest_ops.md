@@ -42,3 +42,8 @@
 - **Xử lý lỗi `ProcessSingleton / lockfile (0x20)` của E-Office Playwright:**
   - Nguyên nhân thường do mở 2 phiên `login_eoffice_session.bat` sát nhau hoặc tiến trình Chromium trước đang flush thư mục `%LOCALAPPDATA%\cecics-eoffice-session`.
   - Trước khi đăng nhập lại, kiểm tra không còn tiến trình giữ khóa và chạy kiểm chứng `python scripts/eoffice_daily_report.py --dry-run --hours=168 --no-local-ai` để xác nhận phiên đã hợp lệ.
+
+## 5. Đồng Bộ Google Apps Script Khi Sửa `src/core/` (Chống Lệch Quyền `DATA_MODE=sheets`)
+- Ở chế độ `DATA_MODE=sheets`, mọi mutation (`src/lib/repository.ts` → `invokeGasAction`) thực thi trong **Google Apps Script (`CECICS_CORE.executeAction`)** từ bundle `apps-script/dist/ALL_IN_ONE_CODE.js`.
+- Mỗi khi chỉnh sửa `src/core/permissions.ts` hoặc `src/core/mutations.ts`: **bắt buộc chạy `node apps-script/build.mjs`** để đóng gói lại `apps-script/dist/ALL_IN_ONE_CODE.js` và nhắc người dùng cập nhật lên Apps Script Editor (**Deploy → Manage deployments → Edit → New version → Deploy**) để tránh lỗi lệch quyền giữa Frontend và GAS (`403 FORBIDDEN`).
+- Khi viết unit test với in-memory store (`createInMemoryStore`), dùng `store.append(...)` (không có `store.insert`).
