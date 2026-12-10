@@ -1,6 +1,3 @@
-import fs from 'fs';
-import path from 'path';
-
 /**
  * Danh sách 18 email CBNV chính thức của Trung tâm CECICS chuẩn hóa (chữ thường)
  * Tuân thủ quy tắc [P0-CECICS-OFFICIAL-STAFF-INVARIANT].

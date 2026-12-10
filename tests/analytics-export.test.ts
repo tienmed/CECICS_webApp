@@ -48,9 +48,9 @@ describe('Analytics & Multi-Room Hours Attribution', () => {
     expect(roomP102!.bookedHours).toBeGreaterThanOrEqual(3);
   });
 
-  it('calculates academic program hours breakdown (ĐH, SĐH, CME) and make-up flag', () => {
+  it('calculates academic program hours breakdown (ĐH, SĐH, CME) and make-up flag for core CECICS lecturers', () => {
     const db = buildMockSeed(new Date('2026-11-20T08:00:00Z'));
-    // Thêm 2 buổi học với hệ SĐH và CME cho giảng viên U-2026-0002
+    // Thêm 2 buổi học với hệ SĐH và CME cho giảng viên cơ hữu CECICS U-2027-0011 (bsminhluan@pnt.edu.vn)
     db.Sessions.push(
       {
         session_id: 'SES-SDH-1',
@@ -63,7 +63,7 @@ describe('Analytics & Multi-Room Hours Attribution', () => {
         gio_bd: '13:00',
         gio_kt: '16:00',
         campus_id: 'TN',
-        giang_vien_id: 'U-2026-0002',
+        giang_vien_id: 'U-2027-0011',
         room_id: 'P201',
         trang_thai: 'Đã lên lịch',
         calendar_event_id: '',
@@ -83,7 +83,7 @@ describe('Analytics & Multi-Room Hours Attribution', () => {
         gio_bd: '08:00',
         gio_kt: '10:00',
         campus_id: 'HH',
-        giang_vien_id: 'U-2026-0002',
+        giang_vien_id: 'U-2027-0011',
         room_id: 'P101',
         trang_thai: 'Đã lên lịch',
         calendar_event_id: '',
@@ -102,11 +102,91 @@ describe('Analytics & Multi-Room Hours Attribution', () => {
       now: new Date('2026-11-20T08:00:00Z'),
     });
 
-    const lecturer = metrics.lecturerWorkload.find((l) => l.user_id === 'U-2026-0002');
+    const lecturer = metrics.lecturerWorkload.find((l) => l.user_id === 'U-2027-0011');
     expect(lecturer).toBeDefined();
     expect(lecturer!.hoursSDH).toBeGreaterThanOrEqual(3);
     expect(lecturer!.hoursCME).toBeGreaterThanOrEqual(2);
     expect(lecturer!.sessions.some((s) => s.isMakeUp)).toBe(true);
+  });
+
+  it('includes only core CECICS lecturers (18 official + 2 FTE 50%) in lecturerWorkload while keeping full room utilization', () => {
+    const db = buildMockSeed(new Date('2026-11-20T08:00:00Z'));
+    // Thêm 1 GV kiêm nhiệm FTE 50% và 1 GV ngoài CECICS
+    db.Users.push({
+      user_id: 'U-FTE-UYEN',
+      email: 'uyen_vtt@pnt.edu.vn',
+      ho_ten: 'TS.BS. Võ Thị Tố Uyên',
+      vai_tro: ['GIANG_VIEN'],
+      don_vi: 'BO_MON',
+      co_so: 'HH',
+      bo_mon_id: 'BM-NOI',
+      la_nguoi_ngoai: false,
+      kich_hoat: true,
+    });
+    db.Sessions.push(
+      {
+        session_id: 'SES-FTE-1',
+        loai: 'Giảng dạy',
+        he: 'ĐH',
+        hoc_phan: 'Nội khoa',
+        bai_giang: 'Thực hành khám hô hấp',
+        lop: 'Y2022',
+        ngay: '2026-11-18',
+        gio_bd: '08:00',
+        gio_kt: '10:00',
+        campus_id: 'HH',
+        giang_vien_id: 'U-FTE-UYEN',
+        room_id: 'P-HH-101',
+        trang_thai: 'Đã lên lịch',
+        calendar_event_id: '',
+        rsvp: 'Chấp nhận',
+        ghi_chu: '',
+        tao_boi: 'bstien@pnt.edu.vn',
+        cap_nhat_luc: '2026-11-18T08:00:00Z',
+      },
+      {
+        session_id: 'SES-EXT-1',
+        loai: 'Giảng dạy',
+        he: 'ĐH',
+        hoc_phan: 'Điều dưỡng',
+        bai_giang: 'Kỹ năng tiêm truyền',
+        lop: 'DD2023',
+        ngay: '2026-11-19',
+        gio_bd: '13:00',
+        gio_kt: '17:00',
+        campus_id: 'HH',
+        giang_vien_id: 'U-2026-0016', // nganvk@pnt.edu.vn (ngoài CECICS)
+        room_id: 'P-HH-102',
+        trang_thai: 'Đã lên lịch',
+        calendar_event_id: '',
+        rsvp: 'Chấp nhận',
+        ghi_chu: '',
+        tao_boi: 'bstien@pnt.edu.vn',
+        cap_nhat_luc: '2026-11-19T13:00:00Z',
+      }
+    );
+
+    const metrics = computeDashboardMetrics(db, {
+      periodKind: 'month',
+      year: 2026,
+      periodIndex: 11,
+      campusId: 'ALL',
+      now: new Date('2026-11-20T08:00:00Z'),
+    });
+
+    // GV cơ hữu & FTE 50% phải có mặt
+    expect(metrics.lecturerWorkload.some((l) => l.user_id === 'U-2027-0011')).toBe(true);
+    expect(metrics.lecturerWorkload.some((l) => l.user_id === 'U-FTE-UYEN')).toBe(true);
+    expect(metrics.lecturerWorkload.every((l) => l.isCoreStaff)).toBe(true);
+
+    // GV ngoài CECICS và tài khoản tổng U-CECICS-ALL bị loại khỏi lecturerWorkload
+    expect(metrics.lecturerWorkload.some((l) => l.user_id === 'U-2026-0016')).toBe(false);
+    expect(metrics.lecturerWorkload.some((l) => l.user_id === 'U-CECICS-ALL')).toBe(false);
+
+    // Công suất phòng P-HH-102 vẫn tính đầy đủ 4 giờ của buổi do GV ngoài CECICS dạy
+    const roomP102 = metrics.roomUtilization.find((r) => r.room_id === 'P-HH-102');
+    expect(roomP102).toBeDefined();
+    expect(roomP102!.bookedHours).toBeGreaterThanOrEqual(4);
   });
 });
 

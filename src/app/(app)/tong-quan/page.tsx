@@ -264,8 +264,8 @@ export default function DashboardPage() {
         {/* Lecturer Workload & Overload Alert */}
         {(isLeader || isDT) && (
           <Card
-            title="Phân bổ tải lượng giảng dạy (giờ)"
-            subtitle={`Trung bình: ${metrics.avgLecturerHours}h · Cảnh báo đỏ khi vượt quá ngưỡng lệch tải`}
+            title="Phân bổ tải lượng giảng dạy — GV cơ hữu CECICS (giờ)"
+            subtitle={`Chỉ tính GV cơ hữu CECICS (18 CBNV + 2 GV FTE 50%) · Trung bình: ${metrics.avgLecturerHours}h · Cảnh báo đỏ khi vượt ngưỡng lệch tải`}
             action={
               overloadedLecturers.length > 0 ? (
                 <Badge tone="red">⚠️ {overloadedLecturers.length} GV lệch tải</Badge>

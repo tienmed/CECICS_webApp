@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const year = Number(url.searchParams.get('year') || now.getFullYear());
   const index = Number(url.searchParams.get('index') || now.getMonth() + 1);
   const campus = url.searchParams.get('campus') || 'ALL';
-  const departmentId = url.searchParams.get('departmentId') || 'ALL';
+  const departmentId = url.searchParams.get('departmentId') || 'CECICS';
 
   const db = await getSnapshot();
   const metrics = computeDashboardMetrics(db, {
@@ -37,12 +37,12 @@ export async function GET(request: Request) {
   const deptRecord = db.Departments.find((d) => d.bo_mon_id === departmentId);
   const departmentName =
     departmentId === 'CECICS'
-      ? 'Trung tâm CECICS'
+      ? 'Trung tâm CECICS (GV cơ hữu & FTE 50%)'
       : deptRecord
         ? deptRecord.ten
         : departmentId !== 'ALL'
           ? departmentId
-          : undefined;
+          : 'Trung tâm CECICS (GV cơ hữu & FTE 50%)';
 
   // Lấy trạng thái khóa 2 lớp từ DB nếu có
   const periodKey = `${year}-${String(index).padStart(2, '0')}`;

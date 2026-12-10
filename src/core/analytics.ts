@@ -2,10 +2,12 @@ import {
   type DatabaseSnapshot,
   type EscalationRecord,
   type EquipmentRecord,
+  type UserRecord,
   parseSettings,
   ROLES,
   UNITS,
 } from './types';
+import { isCecicsInternalStaff } from './cecics-staff';
 import {
   countWorkingDays,
   diffDaysYmd,
@@ -232,15 +234,21 @@ export function computeDashboardMetrics(
   }
   const equipmentGroups = Array.from(groupMap.values()).sort((a, b) => b.assignedClasses - a.assignedClasses);
 
-  // 3. Lecturer workload & overload warning
+  // 3. Lecturer workload & overload warning (chỉ tính Giảng viên cơ hữu CECICS: 18 CBNV chính thức + 2 GV kiêm nhiệm FTE 50%)
   const deptNameMap = new Map(db.Departments.map((d) => [d.bo_mon_id, d.ten]));
   const roomNameMap = new Map(db.Rooms.map((r) => [r.room_id, r.ten]));
+  const userMap = new Map(db.Users.map((u) => [u.user_id, u]));
+  const isCoreCecicsLecturer = (u?: UserRecord): boolean =>
+    Boolean(u && isCecicsInternalStaff(u.email));
+
   const formatRoomNames = (rIdStr: string) =>
     parseRoomList(rIdStr)
       .map((id) => roomNameMap.get(id) || id)
       .join(', ');
 
-  const lecturers = db.Users.filter((u) => u.kich_hoat && u.vai_tro.includes(ROLES.GIANG_VIEN));
+  const lecturers = db.Users.filter(
+    (u) => u.kich_hoat && u.vai_tro.includes(ROLES.GIANG_VIEN) && isCoreCecicsLecturer(u)
+  );
   const lecMap = new Map<
     string,
     {
@@ -270,6 +278,9 @@ export function computeDashboardMetrics(
 
   for (const s of activeSessions) {
     if (!s.giang_vien_id) continue;
+    const lecturerUser = userMap.get(s.giang_vien_id);
+    if (!isCoreCecicsLecturer(lecturerUser)) continue;
+
     const rec = lecMap.get(s.giang_vien_id) || {
       teaching: 0,
       exam: 0,
@@ -296,7 +307,6 @@ export function computeDashboardMetrics(
       false;
 
     // Kiểm tra liên bộ môn
-    const lecturerUser = db.Users.find((u) => u.user_id === s.giang_vien_id);
     const isCross =
       (lecturerUser?.bo_mon_id && s.hoc_phan && !s.hoc_phan.includes(lecturerUser.bo_mon_id)) ||
       (s.ghi_chu && s.ghi_chu.toLowerCase().includes('liên bộ môn')) ||
@@ -324,12 +334,11 @@ export function computeDashboardMetrics(
     lecMap.set(s.giang_vien_id, rec);
   }
 
-  const userMap = new Map(db.Users.map((u) => [u.user_id, u]));
   const rawWorkload = Array.from(lecMap.entries()).map(([user_id, v]) => {
     const u = userMap.get(user_id);
-    const isCoreStaff = u ? !u.la_nguoi_ngoai && u.don_vi !== 'BO_MON' : false;
+    const isCoreStaff = isCoreCecicsLecturer(u);
     const bo_mon_id = u?.bo_mon_id || '';
-    const bo_mon_ten = deptNameMap.get(bo_mon_id) || (isCoreStaff ? 'Trung tâm CECICS' : '');
+    const bo_mon_ten = deptNameMap.get(bo_mon_id) || 'Trung tâm CECICS';
     const teachingHours = Math.round(v.teaching * 10) / 10;
     const examHours = Math.round(v.exam * 10) / 10;
     const totalHours = Math.round((teachingHours + examHours) * 10) / 10;
