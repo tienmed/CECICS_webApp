@@ -174,15 +174,32 @@ export function generateWeeklySchedulePrintHtml(params: {
   leaderBy?: string;
 }): string {
   const { weekNumber, mondayYmd, sundayYmd, items, print, preparedBy = '', leaderBy = '' } = params;
-  let prevDay = '';
+  const dayKeyOf = (it: WeeklyScheduleItem) => `${it.thu || ''}|${it.ngay || ''}`;
+  const buoiKeyOf = (it: WeeklyScheduleItem) => `${dayKeyOf(it)}|${it.buoi || ''}`;
   const rows = items.length
     ? items
-        .map((it) => {
+        .map((it, idx) => {
           const text = `${it.noi_dung} ${it.nhom_lop}`;
           const cls = /NGHỈ LỄ/i.test(text) ? 'le' : /HỌP GIAO BAN|^HỌP/i.test(it.noi_dung) ? 'hop' : '';
-          const first = it.thu + (it.ngay || '') !== prevDay;
-          prevDay = it.thu + (it.ngay || '');
-          return `<tr class="${cls}"><td class="c b">${first ? `${esc(it.thu)}<br><span class="d">${esc(it.ngay)}</span>` : ''}</td><td class="c">${esc(it.buoi)}</td><td class="c">${esc(it.gio)}</td><td>${esc(it.nhom_lop)}</td><td>${esc(it.phong)}</td><td class="b">${esc(it.noi_dung)}</td><td>${esc(it.giang_vien)}</td><td>${esc(it.chuan_bi)}</td><td>${esc(it.ktv)}</td></tr>`;
+          const dKey = dayKeyOf(it);
+          const isFirstOfDay = idx === 0 || dayKeyOf(items[idx - 1]) !== dKey;
+          let daySpan = 1;
+          if (isFirstOfDay) {
+            while (idx + daySpan < items.length && dayKeyOf(items[idx + daySpan]) === dKey) daySpan++;
+          }
+          const bKey = buoiKeyOf(it);
+          const isFirstOfBuoi = idx === 0 || buoiKeyOf(items[idx - 1]) !== bKey;
+          let buoiSpan = 1;
+          if (isFirstOfBuoi) {
+            while (idx + buoiSpan < items.length && buoiKeyOf(items[idx + buoiSpan]) === bKey) buoiSpan++;
+          }
+          const dayCell = isFirstOfDay
+            ? `<td class="c b day-cell"${daySpan > 1 ? ` rowspan="${daySpan}"` : ''}>${esc(it.thu)}<br><span class="d">${esc(it.ngay)}</span></td>`
+            : '';
+          const buoiCell = isFirstOfBuoi
+            ? `<td class="c buoi-cell"${buoiSpan > 1 ? ` rowspan="${buoiSpan}"` : ''}>${esc(it.buoi)}</td>`
+            : '';
+          return `<tr class="${cls}">${dayCell}${buoiCell}<td class="c">${esc(it.gio)}</td><td>${esc(it.nhom_lop)}</td><td>${esc(it.phong)}</td><td class="b">${esc(it.noi_dung)}</td><td>${esc(it.giang_vien)}</td><td>${esc(it.chuan_bi)}</td><td>${esc(it.ktv)}</td></tr>`;
         })
         .join('')
     : '<tr><td colspan="9" class="c">Không có hoạt động nào được lên lịch trong tuần này.</td></tr>';
@@ -215,6 +232,8 @@ table.sched th{background:#f2f2f2;text-transform:uppercase;font-weight:bold;text
 .c{text-align:center}.b{font-weight:bold}.d{font-weight:normal;font-size:10.5pt}
 tr.le td{background:#f3f4f6;color:#000000;font-weight:bold}
 tr.hop td{background:#f9fafb;color:#000000;font-weight:bold}
+td.day-cell,td.buoi-cell{background:#ffffff;vertical-align:middle}
+tr.le td.day-cell,tr.le td.buoi-cell{background:#f3f4f6}
 tr{break-inside:avoid;page-break-inside:avoid}
 .sign{display:flex;justify-content:space-around;margin-top:16pt;text-align:center;font-size:13pt;color:#000000;break-inside:avoid;page-break-inside:avoid}
 .sign div{width:42%}.sign .role{font-weight:bold;text-transform:uppercase}.sign .note{font-style:italic;font-size:12pt}.sign .n{margin-top:48pt;font-weight:bold}

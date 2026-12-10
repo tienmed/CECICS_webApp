@@ -41,6 +41,24 @@ describe('generateWeeklySchedulePrintHtml', () => {
     expect(generateWeeklySchedulePrintHtml({ ...base, print: true })).toContain(s);
     expect(generateWeeklySchedulePrintHtml(base)).not.toContain(s);
   });
+  it('merge dọc cột Thứ cho các dòng cùng ngày và cột Buổi khi cùng ngày cùng buổi', () => {
+    const html = generateWeeklySchedulePrintHtml({
+      weekNumber: 14,
+      mondayYmd: '2026-12-07',
+      sundayYmd: '2026-12-13',
+      items: [
+        { thu: 'THỨ 5', ngay: '10/12/2026', buoi: 'SÁNG', gio: '8g - 11g30', nhom_lop: 'K54', phong: 'P1', noi_dung: 'LỚP 1', giang_vien: 'GV1', chuan_bi: '', ktv: '' },
+        { thu: 'THỨ 5', ngay: '10/12/2026', buoi: 'CHIỀU', gio: '13g16 - 16g46', nhom_lop: 'CKI', phong: '', noi_dung: 'LỚP 2', giang_vien: 'GV2', chuan_bi: '', ktv: '' },
+        { thu: 'THỨ 6', ngay: '11/12/2026', buoi: 'SÁNG', gio: '8g - 11g30', nhom_lop: 'K54', phong: 'P1', noi_dung: 'LỚP 3', giang_vien: 'GV1', chuan_bi: '', ktv: '' },
+        { thu: 'THỨ 6', ngay: '11/12/2026', buoi: 'SÁNG', gio: '9g - 11g', nhom_lop: 'Y5', phong: 'P2', noi_dung: 'LỚP 4', giang_vien: 'GV3', chuan_bi: '', ktv: '' },
+      ],
+    });
+    expect(html).toContain('<td class="c b day-cell" rowspan="2">THỨ 5<br><span class="d">10/12/2026</span></td>');
+    expect(html).toContain('<td class="c b day-cell" rowspan="2">THỨ 6<br><span class="d">11/12/2026</span></td>');
+    expect(html).toContain('<td class="c buoi-cell" rowspan="2">SÁNG</td>');
+    // Chỉ có đúng 2 ô day-cell (T5 và T6), không sinh ô trống ở dòng thứ 2 cùng ngày
+    expect(html.match(/class="c b day-cell"/g)?.length).toBe(2);
+  });
 });
 
 describe('extractWeeklyScheduleItems', () => {

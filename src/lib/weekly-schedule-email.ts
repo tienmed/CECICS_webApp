@@ -48,21 +48,43 @@ export function buildWeeklyScheduleEmailHtml(params: BuildWeeklyEmailParams): st
   const totalSlots = items.length;
   const slotsWithEquip = items.filter((x) => x.chuan_bi && x.chuan_bi.trim() && x.chuan_bi !== '-').length;
 
-  // Render các dòng cho Desktop Table
+  // Render các dòng cho Desktop Table (gộp dọc cột Thứ cùng ngày và Buổi cùng ngày + cùng buổi)
+  const dayKeyOf = (it: WeeklyScheduleItem) => `${it.thu || ''}|${it.ngay || ''}`;
+  const buoiKeyOf = (it: WeeklyScheduleItem) => `${dayKeyOf(it)}|${it.buoi || ''}`;
   const tableRowsDesktop = items.map((it, idx) => {
     const isHoliday = it.noi_dung.includes('NGHỈ LỄ');
     const isMeeting = it.noi_dung.includes('HỌP GIAO BAN') || it.noi_dung.includes('Họp');
     const bgColor = isHoliday ? '#fef2f2' : isMeeting ? '#f0fdf4' : idx % 2 === 0 ? '#ffffff' : '#f8fafc';
     const textColor = isHoliday ? '#b91c1c' : '#1e293b';
 
+    const dKey = dayKeyOf(it);
+    const isFirstOfDay = idx === 0 || dayKeyOf(items[idx - 1]) !== dKey;
+    let daySpan = 1;
+    if (isFirstOfDay) {
+      while (idx + daySpan < items.length && dayKeyOf(items[idx + daySpan]) === dKey) daySpan++;
+    }
+    const bKey = buoiKeyOf(it);
+    const isFirstOfBuoi = idx === 0 || buoiKeyOf(items[idx - 1]) !== bKey;
+    let buoiSpan = 1;
+    if (isFirstOfBuoi) {
+      while (idx + buoiSpan < items.length && buoiKeyOf(items[idx + buoiSpan]) === bKey) buoiSpan++;
+    }
+
+    const dayTd = isFirstOfDay
+      ? `<td${daySpan > 1 ? ` rowspan="${daySpan}"` : ''} style="padding: 10px 8px; font-weight: bold; text-align: center; vertical-align: middle; font-size: 13px; background-color: ${isHoliday ? '#fef2f2' : '#ffffff'}; border-right: 1px solid #e2e8f0;">
+          ${it.thu}<br/><span style="font-size: 11px; font-weight: normal; color: #64748b;">${it.ngay || ''}</span>
+        </td>`
+      : '';
+    const buoiTd = isFirstOfBuoi
+      ? `<td${buoiSpan > 1 ? ` rowspan="${buoiSpan}"` : ''} style="padding: 10px 8px; text-align: center; vertical-align: middle; font-size: 12px; font-weight: 600; background-color: ${isHoliday ? '#fef2f2' : '#ffffff'}; border-right: 1px solid #e2e8f0;">
+          ${it.buoi}
+        </td>`
+      : '';
+
     return `
       <tr style="background-color: ${bgColor}; color: ${textColor}; border-bottom: 1px solid #e2e8f0;">
-        <td style="padding: 10px 8px; font-weight: bold; text-align: center; font-size: 13px; border-right: 1px solid #e2e8f0;">
-          ${it.thu}<br/><span style="font-size: 11px; font-weight: normal; color: #64748b;">${it.ngay || ''}</span>
-        </td>
-        <td style="padding: 10px 8px; text-align: center; font-size: 12px; font-weight: 600; border-right: 1px solid #e2e8f0;">
-          ${it.buoi}
-        </td>
+        ${dayTd}
+        ${buoiTd}
         <td style="padding: 10px 8px; text-align: center; font-size: 12px; font-family: monospace; white-space: nowrap; border-right: 1px solid #e2e8f0;">
           ${it.gio || '-'}
         </td>
