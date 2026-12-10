@@ -1,0 +1,813 @@
+[
+  {
+    "proposal_id": "eo-bd2d6a742c2d",
+    "thread_key": "subj:nghỉ phép năm - trịnh trung tiến (14/12/2026)",
+    "subject": "Nghỉ phép năm - Trịnh Trung Tiến (14/12/2026)",
+    "doc_number": "",
+    "initiator_name": "Trịnh Trung Tiến",
+    "initiator_email": "bstien@pnt.edu.vn",
+    "tags": [
+      "Nhân sự & Nghỉ phép"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=3151aa2b-df5d-4f37-a282-43f2c2a67284",
+    "created_at": "2026-12-09T15:42:00+07:00",
+    "last_event_at": "2026-12-09T15:42:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-e1240eab7037de",
+        "timestamp_iso": "2026-12-09T15:42:00+07:00",
+        "timestamp_vn": "09/12/2026, 15:42:00",
+        "actor_name": "Trịnh Trung Tiến",
+        "actor_is_cecics": true,
+        "recipients": "Chỉ đạo: Không có\nThông báo: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Công việc",
+        "content": "Phép đã duyệt.",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=166c08b1-fd7c-47e0-abba-c686e918f4f1"
+      },
+      {
+        "event_id": "ev-2f9e3de6306b14",
+        "timestamp_iso": "2026-12-09T15:42:00+07:00",
+        "timestamp_vn": "09/12/2026, 15:42:00",
+        "actor_name": "Trịnh Trung Tiến",
+        "actor_is_cecics": true,
+        "recipients": "Chỉ đạo: Không có\nThông báo: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Công việc",
+        "content": "Phép đã duyệt.",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=3151aa2b-df5d-4f37-a282-43f2c2a67284"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-8a731cdd4955",
+    "thread_key": "doc:40/PT-KNSTMPLS",
+    "subject": "Phiếu trình - ĐỀ XUẤT VỀ VIỆC QUÀ TẾT BNC NĂM 2027",
+    "doc_number": "40/PT-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-09T08:00:00+07:00",
+    "last_event_at": "2026-12-09T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-785d77adf38a98",
+        "timestamp_iso": "2026-12-09T08:00:00+07:00",
+        "timestamp_vn": "09/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-9c2d2e39ee14",
+    "thread_key": "doc:39/PT-KNSTMPLS",
+    "subject": "Phiếu trình - TÁI KÝ HỢP ĐỒNG CHO NBC NĂM 2027",
+    "doc_number": "39/PT-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-09T08:00:00+07:00",
+    "last_event_at": "2026-12-09T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-785d77adf38a98",
+        "timestamp_iso": "2026-12-09T08:00:00+07:00",
+        "timestamp_vn": "09/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-6df2be395a99",
+    "thread_key": "doc:38/PT-KNSTMPLS",
+    "subject": "Phiếu trình - VỀ VIỆC XIN CHỦ TRƯƠNG XẾP LỊCH GIẢNG DẠY HỌC PHẦN KỸ NĂNG LÂM SÀNG 1 VÀ 2 CHO LỚP Y KHOA TĂNG CƯỜNG TIẾNG ANH VÀ MỞ LỚP BỒI DƯỠNG GIẢNG VIÊN MÔ PHỎNG (CEP in house) đáp ứng tiêu chuẩn kiểm định quốc tế SSH.\nFile vb đi:\nPHIUTR~1.\npdf\n(Xem | Tải về | Chứng thực)",
+    "doc_number": "38/PT-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị",
+      "Đào tạo & CME"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-09T08:00:00+07:00",
+    "last_event_at": "2026-12-09T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-785d77adf38a98",
+        "timestamp_iso": "2026-12-09T08:00:00+07:00",
+        "timestamp_vn": "09/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-ab9db44d67db",
+    "thread_key": "doc:37/PT-KNSTMPLS",
+    "subject": "Phiếu trình - Vân",
+    "doc_number": "37/PT-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Hành chính khác"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-09T08:00:00+07:00",
+    "last_event_at": "2026-12-09T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-785d77adf38a98",
+        "timestamp_iso": "2026-12-09T08:00:00+07:00",
+        "timestamp_vn": "09/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-1cf04783abca",
+    "thread_key": "subj:đề xuất kiểm tra và sửa chữa máy tính bàn và máy tính laptop",
+    "subject": "ĐỀ XUẤT KIỂM TRA VÀ SỬA CHỮA MÁY TÍNH BÀN VÀ MÁY TÍNH LAPTOP",
+    "doc_number": "",
+    "initiator_name": "Trung tâm CECICS",
+    "initiator_email": "cecics@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm",
+      "CSVC & Thiết bị"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-07T16:14:00+07:00",
+    "last_event_at": "2026-12-07T16:14:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-3e3a1133914780",
+        "timestamp_iso": "2026-12-07T16:14:00+07:00",
+        "timestamp_vn": "07/12/2026, 16:14:00",
+        "actor_name": "Trung tâm CECICS",
+        "actor_is_cecics": false,
+        "recipients": "",
+        "action_label": "DS công việc đã tạo",
+        "content": "[DS công việc đã tạo] Trạng thái: Đang xử lý",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-daa28b291b91",
+    "thread_key": "subj:báo cáo khảo sát sửa máy tính xách tay (laptop)",
+    "subject": "BÁO CÁO KHẢO SÁT SỬA MÁY TÍNH XÁCH TAY (LAPTOP)",
+    "doc_number": "",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=8329452a-c37f-4b67-b3a3-23ffe20e05c9",
+    "created_at": "2026-12-07T14:58:00+07:00",
+    "last_event_at": "2026-12-07T15:13:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-7060ee076a7d51",
+        "timestamp_iso": "2026-12-07T14:58:00+07:00",
+        "timestamp_vn": "07/12/2026, 14:58:00",
+        "actor_name": "Trung tâm CECICS",
+        "actor_is_cecics": false,
+        "recipients": "",
+        "action_label": "DS công việc đã tạo",
+        "content": "[DS công việc đã tạo] Trạng thái: Đang xử lý",
+        "detail_url": ""
+      },
+      {
+        "event_id": "ev-7964b9b858ecb5",
+        "timestamp_iso": "2026-12-07T15:13:00+07:00",
+        "timestamp_vn": "07/12/2026, 15:13:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư",
+        "actor_is_cecics": true,
+        "recipients": "Chỉ đạo: Không có\nThông báo: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Công việc",
+        "content": "Kính trình Văn phòng Trường !",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=8329452a-c37f-4b67-b3a3-23ffe20e05c9"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-9b265f3b0560",
+    "thread_key": "subj:giấy mang hàng hóa, tài sản ra, vào cổng trường",
+    "subject": "GIẤY MANG HÀNG HÓA, TÀI SẢN RA, VÀO CỔNG TRƯỜNG",
+    "doc_number": "",
+    "initiator_name": "Trung tâm CECICS",
+    "initiator_email": "cecics@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-07T11:24:00+07:00",
+    "last_event_at": "2026-12-07T11:24:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-7b694afd80318b",
+        "timestamp_iso": "2026-12-07T11:24:00+07:00",
+        "timestamp_vn": "07/12/2026, 11:24:00",
+        "actor_name": "Trung tâm CECICS",
+        "actor_is_cecics": false,
+        "recipients": "",
+        "action_label": "DS công việc đã tạo",
+        "content": "[DS công việc đã tạo] Trạng thái: Đang xử lý",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-183b5b6ea60f",
+    "thread_key": "subj:nghỉ phép năm 08/12/2026 - trịnh trung tiến",
+    "subject": "Nghỉ phép năm 08/12/2026 - Trịnh Trung Tiến",
+    "doc_number": "",
+    "initiator_name": "Trịnh Trung Tiến",
+    "initiator_email": "bstien@pnt.edu.vn",
+    "tags": [
+      "Nhân sự & Nghỉ phép"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=c5e0e024-0250-45d2-b87a-31effda04c3b",
+    "created_at": "2026-12-07T09:32:00+07:00",
+    "last_event_at": "2026-12-07T09:32:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-5375f1fc56655c",
+        "timestamp_iso": "2026-12-07T09:32:00+07:00",
+        "timestamp_vn": "07/12/2026, 09:32:00",
+        "actor_name": "Trịnh Trung Tiến",
+        "actor_is_cecics": true,
+        "recipients": "Chỉ đạo: Không có\nThông báo: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Công việc",
+        "content": "Đã xem",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=c5e0e024-0250-45d2-b87a-31effda04c3b"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-e9b778e16865",
+    "thread_key": "subj:giấy mang hàng hóa, tài sản ra vào cổng trường (lớp tiêm khớp)",
+    "subject": "GIẤY MANG HÀNG HÓA, TÀI SẢN RA VÀO CỔNG TRƯỜNG (LỚP TIÊM KHỚP)",
+    "doc_number": "",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=300904d9-9405-46d6-803c-1222cf5e9069",
+    "created_at": "2026-12-03T11:08:00+07:00",
+    "last_event_at": "2026-12-03T11:08:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-90abd76904e87d",
+        "timestamp_iso": "2026-12-03T11:08:00+07:00",
+        "timestamp_vn": "03/12/2026, 11:08:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư",
+        "actor_is_cecics": true,
+        "recipients": "Chỉ đạo: Không có\nChủ trì: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Chủ trì",
+        "content": "Chị chuyển em!",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=300904d9-9405-46d6-803c-1222cf5e9069"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-984aabba580d",
+    "thread_key": "subj:đăng ký thiết bị dạy học cho lớp kỹ thuật tiêm khớp, tiêm gân k20 tại cơ sở hòa hưng",
+    "subject": "Đăng ký thiết bị dạy học cho lớp kỹ thuật tiêm khớp, tiêm gân K20 tại cơ sở Hòa Hưng",
+    "doc_number": "",
+    "initiator_name": "Khoa Y",
+    "initiator_email": "cecics@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=d788410e-a00a-48d1-a9b7-0c673af95310",
+    "created_at": "2026-12-02T12:10:00+07:00",
+    "last_event_at": "2026-12-02T12:10:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-fd2f87bdf17197",
+        "timestamp_iso": "2026-12-02T12:10:00+07:00",
+        "timestamp_vn": "02/12/2026, 12:10:00",
+        "actor_name": "Khoa Y",
+        "actor_is_cecics": false,
+        "recipients": "Chỉ đạo: Không có\nChủ trì: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Chủ trì",
+        "content": "Đăng ký thiết bị dạy học cho lớp kỹ thuật tiêm khớp, tiêm gân K20 tại cơ sở Hòa Hưng",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=d788410e-a00a-48d1-a9b7-0c673af95310"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-0520cbdeebd2",
+    "thread_key": "subj:đề xuất cung cấp đồng phục người bệnh chuẩn năm 2026",
+    "subject": "ĐỀ XUẤT CUNG CẤP ĐỒNG PHỤC NGƯỜI BỆNH CHUẨN NĂM 2026",
+    "doc_number": "",
+    "initiator_name": "Trung tâm CECICS",
+    "initiator_email": "cecics@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-01T11:15:00+07:00",
+    "last_event_at": "2026-12-01T11:15:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-965170be2f7c05",
+        "timestamp_iso": "2026-12-01T11:15:00+07:00",
+        "timestamp_vn": "01/12/2026, 11:15:00",
+        "actor_name": "Trung tâm CECICS",
+        "actor_is_cecics": false,
+        "recipients": "",
+        "action_label": "DS công việc đã tạo",
+        "content": "[DS công việc đã tạo] Trạng thái: Đang xử lý",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-ce9115fd82e7",
+    "thread_key": "doc:49/ÐX-KNSTMPLS",
+    "subject": "ĐỀ XUẤTCung cấp đồng phục cho người bệnh chuẩn",
+    "doc_number": "49/ÐX-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-01T08:00:00+07:00",
+    "last_event_at": "2026-12-01T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-d8e4e16083d711",
+        "timestamp_iso": "2026-12-01T08:00:00+07:00",
+        "timestamp_vn": "01/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-d364003e2ea5",
+    "thread_key": "doc:28/BC-KNSTMPLS",
+    "subject": "BÁO CÁOTÌNH HÌNH BỘ MÔN SỬ DỤNG CÁC MÔ HÌNH - THIẾT BỊ HIỆN CÓ TẠI CECICS",
+    "doc_number": "28/BC-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị",
+      "Đào tạo & CME"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-01T08:00:00+07:00",
+    "last_event_at": "2026-12-01T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-d8e4e16083d711",
+        "timestamp_iso": "2026-12-01T08:00:00+07:00",
+        "timestamp_vn": "01/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-346458a01536",
+    "thread_key": "doc:27/BC-KNSTMPLS",
+    "subject": "BÁO CÁOTổng kết kết quả thực hiện nhiệm vụ công tác từ tháng 11/2026 đến đầu tháng 12/2026 của Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng (CECICS)",
+    "doc_number": "27/BC-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị",
+      "Nhân sự & Nghỉ phép"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-12-01T08:00:00+07:00",
+    "last_event_at": "2026-12-01T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-d8e4e16083d711",
+        "timestamp_iso": "2026-12-01T08:00:00+07:00",
+        "timestamp_vn": "01/12/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-e98e50014f9c",
+    "thread_key": "doc:33/BB-KNSTMPLS",
+    "subject": "BIÊN BẢNBIÊN BẢN HỌP đánh giá, xếp loại dựa trên chỉ số hiệu suất công việc (KPI) đối với viên chức, người lao động quý IV/2026",
+    "doc_number": "33/BB-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Nhân sự & Nghỉ phép"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-27T08:00:00+07:00",
+    "last_event_at": "2026-11-27T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-0c7f36cb82fd04",
+        "timestamp_iso": "2026-11-27T08:00:00+07:00",
+        "timestamp_vn": "27/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-22691713dc37",
+    "thread_key": "doc:32/BB-KNSTMPLS",
+    "subject": "BIÊN BẢNBIÊN BẢN HỌP GIAO BAN TRUNG TÂM NGÀY 25/11/2026",
+    "doc_number": "32/BB-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Hành chính khác"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-25T08:00:00+07:00",
+    "last_event_at": "2026-11-25T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-5cbfec276ec695",
+        "timestamp_iso": "2026-11-25T08:00:00+07:00",
+        "timestamp_vn": "25/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-c834b1b3c137",
+    "thread_key": "doc:22/GM-KNSTMPLS",
+    "subject": "Giấy mờiThư mời TS. BS. Phan Thái Hảo về việc phối hợp phân công lịch giảng dạy và bài giảng chi tiết học phần Kỹ năng Lâm sàng 1, 2 cho lớp Y khoa tăng cường tiếng Anh (Khóa 2026 – 2027) theo tiêu chuẩn kiểm định quốc tế SSH",
+    "doc_number": "22/GM-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Đào tạo & CME",
+      "Nhân sự & Nghỉ phép"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-25T08:00:00+07:00",
+    "last_event_at": "2026-11-25T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-5cbfec276ec695",
+        "timestamp_iso": "2026-11-25T08:00:00+07:00",
+        "timestamp_vn": "25/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-68285292f35c",
+    "thread_key": "doc:26/BC-KNSTMPLS",
+    "subject": "BÁO CÁOKết quả hoạt động tháng 11 năm 2026 của Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+    "doc_number": "26/BC-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-19T08:00:00+07:00",
+    "last_event_at": "2026-11-19T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-a535153cf4425f",
+        "timestamp_iso": "2026-11-19T08:00:00+07:00",
+        "timestamp_vn": "19/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-53201790ef77",
+    "thread_key": "subj:báo cáo khảo sát - cung cấp vé máy bay khứ hồi chặng thành phố hồ chí minh – new orleans cho giảng viên nguyễn thị mỹ linh",
+    "subject": "Báo cáo khảo sát - Cung cấp vé máy bay khứ hồi chặng Thành phố Hồ Chí Minh – New Orleans cho giảng viên Nguyễn Thị Mỹ Linh",
+    "doc_number": "",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Hành chính khác"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=14782a1a-f94b-40ba-b3a4-35acc5e1f2ae",
+    "created_at": "2026-11-17T10:45:00+07:00",
+    "last_event_at": "2026-11-17T10:45:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-3c3be484831806",
+        "timestamp_iso": "2026-11-17T10:45:00+07:00",
+        "timestamp_vn": "17/11/2026, 10:45:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư",
+        "actor_is_cecics": true,
+        "recipients": "Chỉ đạo: Không có\nThông báo: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Công việc",
+        "content": "Hoàn thành",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=14782a1a-f94b-40ba-b3a4-35acc5e1f2ae"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-fe23f8c96fe2",
+    "thread_key": "doc:36/PT-KNSTMPLS",
+    "subject": "Phiếu trình - Về việc tổ chức khóa đào tạo \"Hồi sinh tim phổi cơ bản dựa trên mô phỏng lâm sàng\" - Khóa 7",
+    "doc_number": "36/PT-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "CSVC & Thiết bị",
+      "Đào tạo & CME"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-16T08:00:00+07:00",
+    "last_event_at": "2026-11-16T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-692ead40a16e0c",
+        "timestamp_iso": "2026-11-16T08:00:00+07:00",
+        "timestamp_vn": "16/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-bb5206cde0cd",
+    "thread_key": "doc:48/ÐX-KNSTMPLS",
+    "subject": "ĐỀ XUẤTĐặt tiệc chiêu đãi Phái đoàn Texas Tech, El Paso và Giáo sư Hồ Hội – Hồ Kim Tuyến ngày dự tiệc 18/11/2026",
+    "doc_number": "48/ÐX-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-13T08:00:00+07:00",
+    "last_event_at": "2026-11-13T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-5baa6bc9a21ee7",
+        "timestamp_iso": "2026-11-13T08:00:00+07:00",
+        "timestamp_vn": "13/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-7903b23ab842",
+    "thread_key": "doc:43/ÐX-KNSTMPLS",
+    "subject": "ĐỀ XUẤTVân",
+    "doc_number": "43/ÐX-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-13T08:00:00+07:00",
+    "last_event_at": "2026-11-13T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-5baa6bc9a21ee7",
+        "timestamp_iso": "2026-11-13T08:00:00+07:00",
+        "timestamp_vn": "13/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-5c3b81abfd78",
+    "thread_key": "subj:đề xuất cung cấp vé máy bay khứ hồi chặng tp.hcm - nee orleans cho giảng viên nguyễn thị mỹ linh",
+    "subject": "ĐỀ XUẤT CUNG CẤP VÉ MÁY BAY KHỨ HỒI CHẶNG TP.HCM - NEE ORLEANS CHO GIẢNG VIÊN NGUYỄN THỊ MỸ LINH",
+    "doc_number": "",
+    "initiator_name": "Nguyễn Thị Xuân Phương",
+    "initiator_email": "cecics@pnt.edu.vn",
+    "tags": [
+      "Đề xuất & Mua sắm"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=1ea06285-4591-4edc-ab1a-9f9272aeefd8",
+    "created_at": "2026-11-11T09:23:00+07:00",
+    "last_event_at": "2026-11-11T09:23:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-f2e611d6ac0ebe",
+        "timestamp_iso": "2026-11-11T09:23:00+07:00",
+        "timestamp_vn": "11/11/2026, 09:23:00",
+        "actor_name": "Nguyễn Thị Xuân Phương",
+        "actor_is_cecics": false,
+        "recipients": "Chỉ đạo: Không có\nChủ trì: Trung tâm Cecics / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "action_label": "Chủ trì",
+        "content": "Đề nghị Bổ sung chữ ký của lãnh đạo Trung tâm vào bảng yêu cầu chi tiết và giá dự toán",
+        "detail_url": "https://e-office.pnt.edu.vn/app/view-document?xuLyId=1ea06285-4591-4edc-ab1a-9f9272aeefd8"
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-12b292670ed5",
+    "thread_key": "doc:45/DS-KNSTMPLS",
+    "subject": "danh sáchvân",
+    "doc_number": "45/DS-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Hành chính khác"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-11T08:00:00+07:00",
+    "last_event_at": "2026-11-11T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-396e6bbab0212c",
+        "timestamp_iso": "2026-11-11T08:00:00+07:00",
+        "timestamp_vn": "11/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-94dea4b9801f",
+    "thread_key": "doc:44/DS-KNSTMPLS",
+    "subject": "danh sáchTHÔNG TIN CCCD CỦA LÃNH ĐẠO TRUNG TÂM",
+    "doc_number": "44/DS-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Hành chính khác"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-11T08:00:00+07:00",
+    "last_event_at": "2026-11-11T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-396e6bbab0212c",
+        "timestamp_iso": "2026-11-11T08:00:00+07:00",
+        "timestamp_vn": "11/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  },
+  {
+    "proposal_id": "eo-e58a750679a0",
+    "thread_key": "doc:05/KH-KNSTMPLS",
+    "subject": "Kế hoạch - Nhận diện, đánh giá và kiểm soát rủi ro của Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng Năm 2026",
+    "doc_number": "05/KH-KNSTMPLS",
+    "initiator_name": "Nguyễn Ngọc Phương Thư",
+    "initiator_email": "nguyenngocphuongthu@pnt.edu.vn",
+    "tags": [
+      "Hành chính khác"
+    ],
+    "status": "Đang theo dõi",
+    "detail_url": "",
+    "created_at": "2026-11-10T08:00:00+07:00",
+    "last_event_at": "2026-11-10T08:00:00+07:00",
+    "events": [
+      {
+        "event_id": "ev-e5f724931ecea7",
+        "timestamp_iso": "2026-11-10T08:00:00+07:00",
+        "timestamp_vn": "10/11/2026, 08:00:00",
+        "actor_name": "Nguyễn Ngọc Phương Thư / Trung tâm Kỹ năng và Sáng tạo Mô phỏng Lâm sàng",
+        "actor_is_cecics": true,
+        "recipients": "",
+        "action_label": "Văn bản đi",
+        "content": "[Văn bản đi] Chưa phát hành",
+        "detail_url": ""
+      }
+    ],
+    "updated_at": "2026-12-10T07:47:13.183643+07:00"
+  }
+]

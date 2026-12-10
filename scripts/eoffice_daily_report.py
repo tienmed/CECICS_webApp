@@ -73,7 +73,7 @@ def get_session_dir() -> Path:
 
 
 def load_env_local(repo_root: Path = REPO_ROOT) -> None:
-    """Nạp biến môi trường từ .env.local / .env mà không ghi đè biến đã đặt."""
+    """Nạp biến môi trường từ .env.local (ưu tiên ghi đè OS env dự án khác) và .env."""
     for name in (".env.local", ".env"):
         env_path = repo_root / name
         if not env_path.is_file():
@@ -86,7 +86,7 @@ def load_env_local(repo_root: Path = REPO_ROOT) -> None:
                 k, v = line.split("=", 1)
                 k = k.strip()
                 v = v.strip().strip('"').strip("'")
-                if k and k not in os.environ:
+                if k and (name == ".env.local" or k not in os.environ):
                     os.environ[k] = v
         except OSError:
             pass
@@ -125,6 +125,23 @@ def parse_eoffice_timestamp(raw: str) -> Optional[datetime]:
         dd, mo, yyyy, hh, mm = (int(x) for x in m2.groups())
         try:
             return datetime(yyyy, mo, dd, hh, mm, 0, tzinfo=VN_TZ)
+        except ValueError:
+            return None
+    return None
+
+
+def parse_eoffice_date_or_timestamp(raw: str) -> Optional[datetime]:
+    """Phân tích ngày giờ đầy đủ hoặc ngày đơn 'DD/MM/YYYY' (mặc định 08:00 GMT+7)."""
+    dt = parse_eoffice_timestamp(raw)
+    if dt is not None:
+        return dt
+    if not raw:
+        return None
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw.strip())
+    if m:
+        dd, mo, yyyy = (int(x) for x in m.groups())
+        try:
+            return datetime(yyyy, mo, dd, 8, 0, 0, tzinfo=VN_TZ)
         except ValueError:
             return None
     return None
@@ -546,11 +563,76 @@ def _dedupe_sort_events(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return sorted(by_id.values(), key=lambda e: str(e.get("timestamp_iso", "")))
 
 
+CECICS_UNIT_KEYWORDS: Tuple[str, ...] = (
+    "cecics",
+    "knstmpls",
+    "ttmpls",
+    "mo phong lam sang",
+    "ky nang va sang tao mo phong",
+    "ky nang & sang tao mo phong",
+    "nguoi benh chuan",
+    "osce",
+)
+
+CECICS_OWNED_FOLDERS: Tuple[str, ...] = (
+    "Chủ trì",
+    "DS công việc đã tạo",
+    "Văn bản đi",
+)
+
+
+def match_cecics_relevance(
+    notif: EOfficeNotification,
+    staff_list: List[Dict[str, Any]],
+    folder_name: str = "",
+) -> Tuple[bool, Optional[Dict[str, Any]]]:
+    """
+    Kiểm tra thông báo / văn bản có liên quan đến CECICS hoặc 18 nhân sự cơ hữu CECICS không:
+    1. Thư mục do CECICS chủ trì/khởi tạo (Chủ trì, DS công việc đã tạo, Văn bản đi) -> luôn liên quan.
+    2. Người gửi hoặc bất kỳ diễn giả trong lịch sử xử lý thuộc 18 nhân sự cơ hữu CECICS.
+    3. Trích yếu / số văn bản / thông điệp / người gửi nhắc đến từ khóa CECICS (KNSTMPLS, TTMPLS,
+       Mô phỏng Lâm sàng, Người bệnh chuẩn, OSCE) hoặc họ tên 1 trong 18 nhân sự cơ hữu.
+       (Không khớp 'Trung tâm Cecics' ở cột Nơi nhận chung để tránh nhiễu thông báo toàn trường.)
+    """
+    # 1. Tìm nhân sự cơ hữu trong lịch sử xử lý hoặc người gửi
+    matched_staff: Optional[Dict[str, Any]] = None
+    for hev in notif.history_events or []:
+        st = match_cecics_staff(hev.actor_name, staff_list)
+        if st is not None:
+            matched_staff = st
+            break
+    if matched_staff is None:
+        matched_staff = match_cecics_staff(notif.sender, staff_list)
+
+    if matched_staff is not None:
+        return True, matched_staff
+
+    # 2. Thư mục sở hữu trực tiếp của CECICS
+    folder_clean = (folder_name or "").strip().strip("[]")
+    if folder_clean in CECICS_OWNED_FOLDERS:
+        return True, None
+
+    # 3. Kiểm tra từ khóa đơn vị & tên 18 nhân sự trong trích yếu / số hiệu / thông điệp / người gửi
+    haystack = normalize_person_name(
+        f"{notif.subject} {notif.doc_number} {notif.message} {notif.sender}"
+    )
+    if any(kw in haystack for kw in CECICS_UNIT_KEYWORDS):
+        return True, None
+
+    for staff in staff_list or []:
+        full_name = normalize_person_name(str(staff.get("ho_ten", "")))
+        if len(full_name) >= 6 and full_name in haystack:
+            return True, staff
+
+    return False, None
+
+
 def merge_notifications_to_proposals(
     items: List[EOfficeNotification],
     existing_proposals: List[Dict[str, Any]],
     staff_list: List[Dict[str, Any]],
     now_vn: Optional[datetime] = None,
+    include_cecics_related: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Lọc và hợp nhất danh sách thông báo E-Office thành các phiếu đề xuất CECICS (threads):
@@ -651,11 +733,19 @@ def merge_notifications_to_proposals(
             by_id[matched_id] = curr
             continue
 
-        # Thread mới: chỉ tạo khi người khởi tạo gốc thuộc 18 nhân sự cơ hữu CECICS
+        # Thread mới: mặc định chỉ tạo khi người khởi tạo gốc thuộc 18 nhân sự cơ hữu CECICS;
+        # khi include_cecics_related=True, chấp nhận mọi phiếu/văn bản liên quan CECICS hoặc 18 nhân sự cơ hữu.
         root_actor = candidate_events[0]["actor_name"] if candidate_events else notif.sender
         initiator_staff = match_cecics_staff(root_actor, staff_list)
         if initiator_staff is None:
-            continue
+            if not include_cecics_related:
+                continue
+            is_rel, rel_staff = match_cecics_relevance(
+                notif, staff_list, folder_name=notif.category_tag
+            )
+            if not is_rel:
+                continue
+            initiator_staff = rel_staff
 
         created_at = candidate_events[0]["timestamp_iso"] if candidate_events else notif_iso
         last_event_at = candidate_events[-1]["timestamp_iso"] if candidate_events else notif_iso
@@ -665,13 +755,23 @@ def merge_notifications_to_proposals(
             doc_number=notif.doc_number,
             category_tag=notif.category_tag,
         )
+        init_name = (
+            str(initiator_staff.get("ho_ten", root_actor)).strip()
+            if initiator_staff
+            else (root_actor or notif.sender or "Trung tâm CECICS").strip()
+        )
+        init_email = (
+            str(initiator_staff.get("email", "")).strip()
+            if initiator_staff
+            else OFFICIAL_SENDER_EMAIL
+        )
         new_thread: Dict[str, Any] = {
             "proposal_id": proposal_id,
             "thread_key": thread_key,
             "subject": notif.subject,
             "doc_number": notif.doc_number or "",
-            "initiator_name": str(initiator_staff.get("ho_ten", root_actor)).strip(),
-            "initiator_email": str(initiator_staff.get("email", "")).strip(),
+            "initiator_name": init_name,
+            "initiator_email": init_email,
             "tags": auto_tags,
             "status": "Đang theo dõi",
             "detail_url": notif.detail_url or "",
@@ -1211,7 +1311,7 @@ def crawl_eoffice_notifications(
             sidebar_counts = meta_info.get("badges", {})
 
             # Quét từng trang (dừng ngay khi gặp dòng cũ hơn cutoff_vn)
-            max_pages = 5
+            max_pages = max(5, min(40, int(hours / 12) + 5))
             collected_rows: List[Tuple[int, EOfficeNotification]] = []
 
             for page_num in range(1, max_pages + 1):
@@ -1449,6 +1549,302 @@ def crawl_eoffice_notifications(
         "total_in_table": total_in_table,
         "pdfs_processed": pdfs_processed,
         "pdfs_deleted": pdfs_deleted,
+    }
+
+
+EOFFICE_ALL_FOLDERS: Tuple[Tuple[str, str, str], ...] = (
+    ("Chủ trì", f"{EOFFICE_BASE_URL}/app/job/preside", "job"),
+    ("Phối hợp", f"{EOFFICE_BASE_URL}/app/job/coop", "job"),
+    ("Thông báo", f"{EOFFICE_BASE_URL}/app/job/notification", "job"),
+    ("DS công việc đã tạo", f"{EOFFICE_BASE_URL}/app/job-created", "job_created"),
+    ("Văn bản đi", f"{EOFFICE_BASE_URL}/app/outgoing-document", "outgoing"),
+    ("Văn bản cá nhân", f"{EOFFICE_BASE_URL}/app/personal-document", "personal"),
+)
+
+
+def crawl_eoffice_all_folders(
+    session_dir: Path,
+    staff_list: List[Dict[str, Any]],
+    hours: float = 720.0,
+    now: Optional[datetime] = None,
+    headless: bool = True,
+) -> Dict[str, Any]:
+    """
+    Cào toàn bộ 6 thư mục chính trên E-Office trong khung `hours` giờ gần nhất
+    và lọc các phiếu/văn bản liên quan đến CECICS hoặc 18 nhân sự cơ hữu CECICS.
+    """
+    from playwright.sync_api import sync_playwright  # type: ignore
+
+    now_vn = now or datetime.now(VN_TZ)
+    cutoff_vn = now_vn - timedelta(hours=hours)
+
+    if not session_dir.exists():
+        return {
+            "session_expired": True,
+            "error": "Chưa có phiên đăng nhập E-Office. Vui lòng chạy: python scripts/eoffice_daily_report.py --login",
+            "crawled_at": now_vn,
+            "cutoff_at": cutoff_vn,
+            "hours": hours,
+            "user_name": "Trung tâm Cecics",
+            "sidebar_counts": {},
+            "items": [],
+            "total_in_table": 0,
+            "pdfs_processed": 0,
+            "pdfs_deleted": 0,
+            "folder_stats": {},
+        }
+
+    all_items: List[EOfficeNotification] = []
+    folder_stats: Dict[str, Dict[str, int]] = {}
+    max_pages = max(5, min(40, int(hours / 12) + 5))
+
+    with sync_playwright() as p:
+        context = p.chromium.launch_persistent_context(
+            user_data_dir=str(session_dir),
+            headless=headless,
+            viewport={"width": 1440, "height": 900},
+            accept_downloads=True,
+        )
+        page = context.pages[0] if context.pages else context.new_page()
+
+        for folder_label, folder_url, kind in EOFFICE_ALL_FOLDERS:
+            scanned_in_window = 0
+            matched_rows: List[Tuple[int, EOfficeNotification]] = []
+            try:
+                page.goto(folder_url, wait_until="domcontentloaded", timeout=60000)
+                time.sleep(2.5)
+                if "/login" in (page.url or ""):
+                    context.close()
+                    return {
+                        "session_expired": True,
+                        "error": "Phiên đăng nhập E-Office đã hết hạn (chuyển hướng về /login).",
+                        "crawled_at": now_vn,
+                        "cutoff_at": cutoff_vn,
+                        "hours": hours,
+                        "user_name": "Trung tâm Cecics",
+                        "sidebar_counts": {},
+                        "items": [],
+                        "total_in_table": 0,
+                        "pdfs_processed": 0,
+                        "pdfs_deleted": 0,
+                        "folder_stats": folder_stats,
+                    }
+
+                try:
+                    page.wait_for_selector('[role="treegrid"]', timeout=15000)
+                    time.sleep(1.5)
+                except Exception:
+                    print(f"[FOLDER] {folder_label}: không có bảng dữ liệu, bỏ qua.", flush=True)
+                    folder_stats[folder_label] = {"in_window": 0, "matched": 0}
+                    continue
+
+                for page_num in range(1, max_pages + 1):
+                    rows_raw = page.evaluate(
+                        """() => {
+                            const rows = Array.from(document.querySelectorAll('[role="treegrid"] [role="row"][row-id]'));
+                            return rows.map((row) => {
+                                const cells = {};
+                                for (const c of row.querySelectorAll('[role="gridcell"]')) {
+                                    const cid = c.getAttribute('col-id') || '';
+                                    if (cid) cells[cid] = (c.innerText || '').trim();
+                                }
+                                return { row_id: row.getAttribute('row-id') || '', cells };
+                            });
+                        }"""
+                    )
+
+                    if not rows_raw:
+                        break
+
+                    reached_older = False
+                    valid_ts_on_page = 0
+
+                    for r in rows_raw:
+                        c = r.get("cells") or {}
+                        row_id = str(r.get("row_id", ""))
+                        notif: Optional[EOfficeNotification] = None
+
+                        if kind == "job":
+                            col7 = c.get("7", "")
+                            ts_dt = parse_eoffice_date_or_timestamp(col7)
+                            if ts_dt is None:
+                                continue
+                            valid_ts_on_page += 1
+                            if ts_dt < cutoff_vn:
+                                reached_older = True
+                                continue
+                            scanned_in_window += 1
+
+                            col4_lines = [ln.strip() for ln in c.get("4", "").splitlines() if ln.strip()]
+                            sender = ""
+                            msg_lines: List[str] = []
+                            for ln in col4_lines:
+                                if ln.lower().startswith("người gửi:"):
+                                    sender = ln.split(":", 1)[1].strip()
+                                elif ln.lower().startswith("thông điệp:"):
+                                    msg_lines.append(ln.split(":", 1)[1].strip())
+                                elif not sender:
+                                    sender = ln
+
+                            col6_lines = [ln.strip() for ln in c.get("6", "").splitlines() if ln.strip()]
+                            interactions = ""
+                            subject_parts: List[str] = []
+                            for ln in col6_lines:
+                                if re.match(r"^\[\d+\s+tương tác\]$", ln):
+                                    interactions = ln
+                                elif ln in ("Công việc",) or "· Đi" in ln or "· Đến" in ln:
+                                    continue
+                                else:
+                                    subject_parts.append(ln)
+                            subject = " ".join(subject_parts).strip() or c.get("6", "").strip()
+                            status_lines = [ln.strip() for ln in col7.splitlines() if ln.strip()]
+                            status = status_lines[-1] if len(status_lines) > 1 else ""
+                            ts_raw = status_lines[0] if status_lines else col7
+
+                            notif = EOfficeNotification(
+                                row_id=row_id,
+                                subject=subject,
+                                sender=sender or "Không rõ",
+                                timestamp_raw=ts_raw,
+                                timestamp_dt=ts_dt,
+                                status=status,
+                                doc_number=c.get("3", "").strip(),
+                                category_tag=folder_label,
+                                message=" ".join(msg_lines).strip(),
+                                recipients=c.get("5", "").strip(),
+                                interactions=interactions,
+                            )
+
+                        elif kind == "job_created":
+                            raw_date = c.get("3", "") or c.get("2", "")
+                            ts_dt = parse_eoffice_date_or_timestamp(raw_date)
+                            if ts_dt is None:
+                                continue
+                            valid_ts_on_page += 1
+                            if ts_dt < cutoff_vn:
+                                reached_older = True
+                                continue
+                            scanned_in_window += 1
+                            subj = re.sub(r"^Công việc\s*", "", c.get("1", "").strip())
+                            notif = EOfficeNotification(
+                                row_id=row_id,
+                                subject=subj or c.get("1", "").strip(),
+                                sender="Trung tâm CECICS",
+                                timestamp_raw=raw_date,
+                                timestamp_dt=ts_dt,
+                                status=c.get("4", "").strip(),
+                                doc_number="",
+                                category_tag=folder_label,
+                                message=f"[{folder_label}] Trạng thái: {c.get('4', '').strip()}",
+                            )
+
+                        elif kind in ("outgoing", "personal"):
+                            raw_date = c.get("2", "")
+                            ts_dt = parse_eoffice_date_or_timestamp(raw_date)
+                            if ts_dt is None:
+                                continue
+                            valid_ts_on_page += 1
+                            if ts_dt < cutoff_vn:
+                                reached_older = True
+                                continue
+                            scanned_in_window += 1
+                            doc_num = c.get("1", "").strip()
+                            subj_raw = c.get("3", "").strip()
+                            subj = re.sub(
+                                r"^(Phiếu trình|Kế hoạch|Thông báo|Công văn|Quyết định|Tờ trình|Báo cáo|Giấy mời)\s*",
+                                lambda m: f"{m.group(1)} - ",
+                                subj_raw,
+                            )
+                            signer = (c.get("4", "") if kind == "outgoing" else c.get("5", "")).strip()
+                            recips = (c.get("5", "") if kind == "outgoing" else c.get("6", "")).strip()
+                            status = (c.get("7", "") if kind == "outgoing" else c.get("8", "")).strip()
+                            notif = EOfficeNotification(
+                                row_id=row_id,
+                                subject=subj or subj_raw,
+                                sender=signer or "Trung tâm CECICS",
+                                timestamp_raw=raw_date,
+                                timestamp_dt=ts_dt,
+                                status=status,
+                                doc_number=doc_num,
+                                category_tag=folder_label,
+                                message=f"[{folder_label}] {status}".strip(),
+                                recipients=recips,
+                            )
+
+                        if notif is None:
+                            continue
+                        is_rel, _ = match_cecics_relevance(notif, staff_list, folder_name=folder_label)
+                        if is_rel:
+                            notif.group_key = categorize_notification(notif)
+                            matched_rows.append((page_num, notif))
+
+                    if reached_older or valid_ts_on_page == 0:
+                        break
+
+                    next_btn = page.locator("li.ant-pagination-next:not(.ant-pagination-disabled) button")
+                    if next_btn.count() > 0:
+                        next_btn.first.click()
+                        time.sleep(1.8)
+                    else:
+                        break
+
+                # Mở trang chi tiết cho các mục thuộc nhóm Công việc để lấy detail_url & lịch sử xử lý
+                if kind == "job" and matched_rows:
+                    for target_page, notif in matched_rows:
+                        try:
+                            if folder_url not in (page.url or ""):
+                                page.goto(folder_url, wait_until="domcontentloaded", timeout=45000)
+                                page.wait_for_selector('[role="treegrid"]', timeout=15000)
+                                time.sleep(1.0)
+                            if target_page > 1:
+                                pg_btn = page.locator(f'li.ant-pagination-item[title="{target_page}"]')
+                                if pg_btn.count() > 0:
+                                    pg_btn.first.click()
+                                    time.sleep(1.2)
+                            row_cell = page.locator(
+                                f'[role="treegrid"] [role="row"][row-id="{notif.row_id}"] [role="gridcell"][col-id="6"]'
+                            )
+                            if row_cell.count() > 0:
+                                row_cell.first.scroll_into_view_if_needed()
+                                row_cell.first.locator(".cursor-pointer, span, div").first.click()
+                                page.wait_for_url("**/app/view-document**", timeout=15000)
+                                time.sleep(1.2)
+                                notif.detail_url = page.url
+                                notif.history_events = extract_document_history(page)
+                        except Exception:
+                            pass
+                        all_items.append(notif)
+                else:
+                    for _, notif in matched_rows:
+                        all_items.append(notif)
+
+                folder_stats[folder_label] = {
+                    "in_window": scanned_in_window,
+                    "matched": len(matched_rows),
+                }
+                print(
+                    f"[FOLDER] {folder_label}: {len(matched_rows)} mục liên quan CECICS / {scanned_in_window} mục trong {int(hours/24)} ngày",
+                    flush=True,
+                )
+            except Exception as ferr:
+                print(f"[WARN][FOLDER] Lỗi quét {folder_label}: {ferr}", flush=True)
+                folder_stats[folder_label] = {"in_window": scanned_in_window, "matched": len(matched_rows)}
+
+        context.close()
+
+    return {
+        "session_expired": False,
+        "error": None,
+        "crawled_at": now_vn,
+        "cutoff_at": cutoff_vn,
+        "hours": hours,
+        "user_name": "Trung tâm Cecics",
+        "sidebar_counts": {},
+        "items": all_items,
+        "total_in_table": len(all_items),
+        "pdfs_processed": 0,
+        "pdfs_deleted": 0,
+        "folder_stats": folder_stats,
     }
 
 
@@ -1879,6 +2275,11 @@ def parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Bỏ qua bước đồng bộ phiếu E-Office CECICS vào data/eoffice_proposals.json và API WebApp",
     )
+    parser.add_argument(
+        "--all-folders",
+        action="store_true",
+        help="Cào toàn bộ 6 thư mục E-Office (Chủ trì, Phối hợp, Thông báo, DS việc đã tạo, VB đi, VB cá nhân) và lọc mọi phiếu liên quan CECICS hoặc 18 nhân sự cơ hữu",
+    )
     return parser.parse_args(argv)
 
 
@@ -1892,15 +2293,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     now_vn = datetime.now(VN_TZ)
-    print(f"[{format_vn_datetime(now_vn)}] Bắt đầu cào E-Office (khung {args.hours}h)...")
+    mode_label = "TẤT CẢ THƯ MỤC (CECICS + 18 nhân sự cơ hữu)" if args.all_folders else "Thông báo"
+    print(f"[{format_vn_datetime(now_vn)}] Bắt đầu cào E-Office [{mode_label}] (khung {args.hours}h)...")
 
-    report_data = crawl_eoffice_notifications(
-        session_dir=session_dir,
-        hours=args.hours,
-        now=now_vn,
-        use_local_ai=not args.no_local_ai,
-        headless=not args.headed,
-    )
+    staff_list = load_cecics_official_staff(REPO_ROOT)
+    if args.all_folders:
+        report_data = crawl_eoffice_all_folders(
+            session_dir=session_dir,
+            staff_list=staff_list,
+            hours=args.hours,
+            now=now_vn,
+            headless=not args.headed,
+        )
+    else:
+        report_data = crawl_eoffice_notifications(
+            session_dir=session_dir,
+            hours=args.hours,
+            now=now_vn,
+            use_local_ai=not args.no_local_ai,
+            headless=not args.headed,
+        )
 
     subject, html_doc = build_daily_html_report(report_data)
 
@@ -1920,13 +2332,13 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if not args.skip_app_sync and not report_data.get("session_expired"):
         try:
-            staff_list = load_cecics_official_staff(REPO_ROOT)
             existing_proposals = load_existing_proposals_file(REPO_ROOT)
             merged_proposals = merge_notifications_to_proposals(
                 items=report_data["items"],
                 existing_proposals=existing_proposals,
                 staff_list=staff_list,
                 now_vn=now_vn,
+                include_cecics_related=bool(args.all_folders),
             )
             sync_proposals_to_local_and_api(
                 proposals=merged_proposals,
