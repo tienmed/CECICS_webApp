@@ -40,7 +40,7 @@ const allInOneHeader = `// =====================================================
 // ============================================================================
 `;
 
-const order = ['core.bundle.js', 'store.js', 'calendar.js', 'mail.js', 'setup.js', 'triggers.js', 'main.js'];
+const order = ['core.bundle.js', 'store.js', 'calendar.js', 'drive.js', 'mail.js', 'setup.js', 'triggers.js', 'main.js'];
 const concatenated = [allInOneHeader];
 
 for (const name of order) {

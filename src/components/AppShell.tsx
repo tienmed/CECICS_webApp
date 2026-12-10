@@ -82,6 +82,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       visible: true,
     },
     {
+      href: '/benh-nhan-chuan',
+      label: 'Người bệnh chuẩn (BNC)',
+      icon: '🧑‍🤝‍🧑',
+      visible: true,
+    },
+    {
       href: '/thiet-bi',
       label: 'Thiết bị & Sự cố',
       icon: '🛠️',

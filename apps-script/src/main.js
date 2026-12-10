@@ -44,6 +44,17 @@ function doPost(e) {
     var req = JSON.parse(e.postData.contents);
     verifySignature_(req);
 
+    // Các action chỉ đọc Google Drive (không khóa Spreadsheet)
+    if (req.action === 'searchDrive') {
+      return jsonOut_({ ok: true, data: searchDriveFiles_(req.payload || {}) });
+    }
+    if (req.action === 'inspectDriveItem') {
+      return jsonOut_({ ok: true, data: inspectDriveItem_(req.payload || {}) });
+    }
+    if (req.action === 'downloadDriveFile') {
+      return jsonOut_({ ok: true, data: downloadDriveFileBase64_(req.payload || {}) });
+    }
+
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) {
       return jsonOut_({ ok: false, code: 'LOCK_TIMEOUT', error: 'Hệ thống đang bận ghi dữ liệu, vui lòng thử lại sau vài giây.' });
