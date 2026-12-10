@@ -2,12 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
+import { BncAnalyticsTab } from '@/components/BncAnalyticsTab';
 import {
   type BncAssignment,
   type BncGender,
   type BncStatus,
   type BncTargetKind,
   type StandardizedPatient,
+  computeBncAnalytics,
   findBncScheduleConflicts,
   parseBulkBncText,
 } from '@/core/bnc-types';
@@ -75,7 +77,7 @@ export default function StandardizedPatientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'list' | 'dispatch'>('list');
+  const [activeTab, setActiveTab] = useState<'list' | 'dispatch' | 'analytics'>('list');
 
   // Bộ lọc Danh sách BNC
   const [search, setSearch] = useState('');
@@ -152,6 +154,12 @@ export default function StandardizedPatientsPage() {
   const patientMap = useMemo(
     () => new Map(patients.map((p) => [p.bnc_id, p])),
     [patients]
+  );
+
+  // Chỉ số nhân khẩu học (giới, nhóm tuổi) & theo dõi hoạt động BNC
+  const analytics = useMemo(
+    () => computeBncAnalytics(patients, assignments, today),
+    [patients, assignments, today]
   );
 
   // Thống kê KPI
@@ -549,17 +557,23 @@ export default function StandardizedPatientsPage() {
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Tổng hồ sơ BNC</div>
           <div className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</div>
-          <div className="mt-1 text-xs text-slate-500">Chuẩn hóa từ HĐ 2026</div>
+          <div className="mt-1 text-xs text-slate-500">
+            Tuổi TB: <span className="font-semibold text-slate-700">{analytics.ageStats.avg}t</span> ({analytics.ageStats.min}–{analytics.ageStats.max}t)
+          </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">Tạm ngưng / Đã hủy HĐ</div>
-          <div className="mt-1 text-2xl font-bold text-amber-700">{stats.inactive}</div>
-          <div className="mt-1 text-xs text-slate-500">Có thể kích hoạt lại khi ký HĐ mới</div>
+          <div className="text-xs font-medium text-slate-500">Tỷ lệ huy động BNC</div>
+          <div className="mt-1 text-2xl font-bold text-amber-700">{analytics.activity.utilizationRatePct}%</div>
+          <div className="mt-1 text-xs text-slate-500">
+            {analytics.activity.activeBncWithAssignments}/{analytics.activePatients} có lịch · {stats.inactive} tạm ngưng/hủy
+          </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">Lượt điều phối sắp tới</div>
-          <div className="mt-1 text-2xl font-bold text-indigo-700">{stats.upcomingAssigns}</div>
-          <div className="mt-1 text-xs text-slate-500">Từ {formatVnDate(today)} trở đi</div>
+          <div className="text-xs font-medium text-slate-500">Hoạt động điều phối</div>
+          <div className="mt-1 text-2xl font-bold text-indigo-700">{analytics.activity.totalAssignments}</div>
+          <div className="mt-1 text-xs text-slate-500">
+            Sắp tới: <span className="font-semibold text-teal-700">{stats.upcomingAssigns}</span> · {analytics.activity.totalHours}h đóng vai
+          </div>
         </div>
       </div>
 
@@ -587,6 +601,17 @@ export default function StandardizedPatientsPage() {
         >
           📅 Điều phối vào các buổi học ({filteredEvents.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('analytics')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+            activeTab === 'analytics'
+              ? 'border-teal-600 text-teal-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          📊 Theo dõi hoạt động & Chỉ số
+        </button>
       </div>
 
       {/* Loading */}
@@ -594,6 +619,11 @@ export default function StandardizedPatientsPage() {
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
           Đang tải danh sách Bệnh nhân chuẩn...
         </div>
+      ) : activeTab === 'analytics' ? (
+        <BncAnalyticsTab
+          analytics={analytics}
+          onJumpToDispatch={() => setActiveTab('dispatch')}
+        />
       ) : activeTab === 'list' ? (
         /* TAB 1: QUẢN LÝ DANH SÁCH BNC */
         <div className="space-y-4">

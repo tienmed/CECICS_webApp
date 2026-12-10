@@ -5,6 +5,7 @@ import {
   type BncAssignment,
   type StandardizedPatient,
   bncDedupKey,
+  computeBncAnalytics,
   findBncScheduleConflicts,
   parseBulkBncText,
 } from '@/core/bnc-types';
@@ -106,5 +107,59 @@ describe('Standardized Patients (BNC) 2026', () => {
     // Bỏ qua phân công Đã hủy
     const c4 = findBncScheduleConflicts(existing, ['BNC-2026-002'], '2026-12-15', '14:00', '15:00');
     expect(c4).toHaveLength(0);
+  });
+
+  it('computeBncAnalytics tính chính xác cơ cấu giới tính, nhóm tuổi và hoạt động', () => {
+    const file = path.resolve(process.cwd(), 'data', 'standardized_patients.json');
+    const items = JSON.parse(fs.readFileSync(file, 'utf8')) as StandardizedPatient[];
+    const sampleAssigns: BncAssignment[] = [
+      {
+        assignment_id: 'A-PAST',
+        target_kind: 'sim_class',
+        target_id: 'SIM-1',
+        ngay: '2026-11-20',
+        gio_bd: '07:30',
+        gio_kt: '11:30',
+        tieu_de_buoi: 'OSCE Nội',
+        lop: 'Y2023A',
+        phong: 'P801',
+        bnc_id: 'BNC-2026-001',
+        vai_dien: 'Đau ngực',
+        ghi_chu: '',
+        trang_thai: 'Đã điều phối',
+        tao_boi: 'cecics@pnt.edu.vn',
+        tao_luc: '',
+        cap_nhat_luc: '',
+      },
+      {
+        assignment_id: 'A-FUT',
+        target_kind: 'session',
+        target_id: 'SES-2',
+        ngay: '2026-12-18',
+        gio_bd: '13:30',
+        gio_kt: '16:00',
+        tieu_de_buoi: 'Thực hành Sản',
+        lop: 'Y2023B',
+        phong: 'P802',
+        bnc_id: 'BNC-2026-017',
+        vai_dien: '',
+        ghi_chu: '',
+        trang_thai: 'Đã điều phối',
+        tao_boi: 'cecics@pnt.edu.vn',
+        tao_luc: '',
+        cap_nhat_luc: '',
+      },
+    ];
+    const summary = computeBncAnalytics(items, sampleAssigns, '2026-12-10');
+    expect(summary.activePatients).toBe(43);
+    expect(summary.gender.male).toBe(16);
+    expect(summary.gender.female).toBe(27);
+    expect(summary.ageStats.groups.reduce((s, g) => s + g.total, 0)).toBe(43);
+    expect(summary.activity.totalAssignments).toBe(2);
+    expect(summary.activity.completedAssignments).toBe(1);
+    expect(summary.activity.upcomingAssignments).toBe(1);
+    expect(summary.activity.totalHours).toBe(6.5);
+    expect(summary.activity.activeBncWithAssignments).toBe(2);
+    expect(summary.activity.unassignedActiveBnc).toBe(41);
   });
 });
