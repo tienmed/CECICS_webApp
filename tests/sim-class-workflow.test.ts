@@ -1,43 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildMockSeed } from '../src/lib/mock-seed';
-import { executeAction, DomainError } from '../src/core/mutations';
+import { createMemoryDataStore, executeAction, DomainError, type DataStore } from '../src/core/mutations';
 import { canViewAllSimClasses, canViewSimClass } from '../src/core/permissions';
 import { addDaysYmd } from '../src/core/time';
 import type { DatabaseSnapshot, SimClassRecord } from '../src/core/types';
-import type { DataStore } from '../src/core/mutations';
 
 function createInMemoryStore(seed?: DatabaseSnapshot): DataStore {
   const db: DatabaseSnapshot = seed ? JSON.parse(JSON.stringify(seed)) : buildMockSeed(new Date('2026-11-20T08:00:00.000Z'));
-  return {
-    getAll: () => db,
-    append: (table, record) => {
-      (db[table] as unknown[]).push(record);
-    },
-    update: (table, id, patch) => {
-      const rows = db[table] as Record<string, unknown>[];
-      const idKey = table === 'Users' ? 'user_id'
-        : table === 'Sessions' ? 'session_id'
-        : table === 'Rooms' ? 'room_id'
-        : table === 'SwapRequests' ? 'swap_id'
-        : table === 'SimClasses' ? 'sim_id'
-        : table === 'Equipment' ? 'equipment_id'
-        : table === 'Incidents' ? 'incident_id'
-        : table === 'Escalations' ? 'esc_id'
-        : table === 'Targets' ? 'target_id'
-        : table === 'Notifications' ? 'id'
-        : table === 'Settings' ? 'khoa'
-        : 'row_id';
-      const idx = rows.findIndex((r) => r[idKey] === id);
-      if (idx === -1) throw new Error(`Record ${id} not found in ${table}`);
-      rows[idx] = { ...rows[idx], ...patch };
-      return rows[idx] as any;
-    },
-    removeByPredicate: (table, predicate) => {
-      const rows = db[table] as Record<string, unknown>[];
-      const filtered = rows.filter((r) => !predicate(r as any));
-      (db as any)[table] = filtered;
-    },
-  };
+  return createMemoryDataStore(db);
 }
 
 describe('Quy trình Đăng ký Lớp Mô phỏng & Phê duyệt Song song (3 Mẫu Y khoa)', () => {
@@ -539,5 +509,105 @@ describe('Quy trình Đăng ký Lớp Mô phỏng & Phê duyệt Song song (3 M�
         fixedNow
       )
     ).toThrowError(DomainError);
+  });
+
+  it('12. Lớp đăng ký trễ (Cần xét đặc biệt): gộp tự chấp thuận trễ khi người có quyền lưu Thẩm định Kỹ thuật, chặn KTV không có quyền', () => {
+    const store = createInMemoryStore();
+    const lateDate = addDaysYmd(today, 3); // Đăng ký trễ (< 14 ngày) -> trạng thái "Cần xét đặc biệt"
+
+    const created = executeAction(
+      store,
+      'createSimClass',
+      {
+        bo_mon_id: 'BM-CDHA',
+        giang_vien_phu_trach: 'ThS. BSCKII. Phạm Nguyên Vũ',
+        campus_id: 'HH',
+        ngay: lateDate,
+        gio_bd: '08:00',
+        gio_kt: '11:00',
+        buoi_hoc: 'Sáng',
+        noi_dung: 'Lớp siêu âm đăng ký trễ hạn cần xét đặc biệt',
+        so_hoc_vien: 15,
+        so_nhom: 2,
+      },
+      'vuphammd@pnt.edu.vn',
+      fixedNow
+    ).data as SimClassRecord;
+
+    expect(created.trang_thai).toBe('Cần xét đặc biệt');
+
+    // 1. Gọi reviewSimClassTech KHÔNG có auto_approve_late -> vẫn bị chặn NEEDS_APPROVAL
+    expect(() =>
+      executeAction(
+        store,
+        'reviewSimClassTech',
+        {
+          sim_id: created.sim_id,
+          decision: 'Đã duyệt',
+          room_ids: ['P-HH-101'],
+          equipment_ids: ['SA-01-01'],
+        },
+        'bstien@pnt.edu.vn',
+        fixedNow
+      )
+    ).toThrowError(/chấp thuận trước/);
+
+    // 2. KTV thuần (không có quyền approve_late_sim_class) gửi auto_approve_late: true -> vẫn bị chặn
+    store.append('Users', {
+      user_id: 'U-KT-NO-LATE',
+      email: 'ktv.nolate@pnt.edu.vn',
+      ho_ten: 'KTV không có quyền duyệt trễ',
+      vai_tro: ['KY_THUAT'],
+      don_vi: 'KY_THUAT',
+      co_so: 'HH',
+      bo_mon_id: '',
+      la_nguoi_ngoai: false,
+      kich_hoat: true,
+    });
+    expect(() =>
+      executeAction(
+        store,
+        'reviewSimClassTech',
+        {
+          sim_id: created.sim_id,
+          decision: 'Đã duyệt',
+          room_ids: ['P-HH-101'],
+          equipment_ids: ['SA-01-01'],
+          auto_approve_late: true,
+        },
+        'ktv.nolate@pnt.edu.vn',
+        fixedNow
+      )
+    ).toThrowError(/chấp thuận trước/);
+
+    // 3. Lãnh đạo / Admin có quyền approve_late_sim_class gửi auto_approve_late: true -> tự chấp thuận trễ + lưu thẩm định
+    const reviewed = executeAction(
+      store,
+      'reviewSimClassTech',
+      {
+        sim_id: created.sim_id,
+        decision: 'Đã duyệt',
+        room_ids: ['P-HH-102'],
+        equipment_ids: ['SA-01-01'],
+        ktv_phu_trach: 'U-2026-0030',
+        auto_approve_late: true,
+      },
+      'bstien@pnt.edu.vn',
+      fixedNow
+    ).data as SimClassRecord;
+
+    expect(reviewed.duyet_ky_thuat).toBe('Đã duyệt');
+    expect(reviewed.trang_thai).toBe('Chờ rà soát');
+    expect(reviewed.room_id).toBe('P-HH-102');
+
+    const dbAfter = store.getAll();
+    const lateAudits = dbAfter.AuditLog.filter(
+      (a) => a.doi_tuong_id === created.sim_id && a.hanh_dong === 'APPROVE_LATE_SIM'
+    );
+    expect(lateAudits.length).toBeGreaterThanOrEqual(1);
+    const openLateEsc = dbAfter.Escalations.filter(
+      (e) => e.doi_tuong_id === created.sim_id && e.loai === 'LOP_TRE_TON_DONG' && e.trang_thai === 'Đang mở'
+    );
+    expect(openLateEsc.length).toBe(0);
   });
 });

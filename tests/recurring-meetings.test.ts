@@ -1,41 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { executeAction } from '../src/core/mutations';
+import { createMemoryDataStore, executeAction, type DataStore } from '../src/core/mutations';
 import { buildMockSeed } from '../src/lib/mock-seed';
 import type { DatabaseSnapshot, UserRecord } from '../src/core/types';
-import type { DataStore } from '../src/core/mutations';
 
 function createInMemoryStore(seed?: DatabaseSnapshot): DataStore {
   const db: DatabaseSnapshot = seed ? JSON.parse(JSON.stringify(seed)) : buildMockSeed();
-  return {
-    getAll: () => db,
-    append: (table, record) => {
-      (db[table] as unknown[]).push(record);
-    },
-    update: (table, id, patch) => {
-      const rows = db[table] as Record<string, unknown>[];
-      const idKey = table === 'Users' ? 'user_id'
-        : table === 'Sessions' ? 'session_id'
-        : table === 'Rooms' ? 'room_id'
-        : table === 'SwapRequests' ? 'swap_id'
-        : table === 'SimClasses' ? 'sim_id'
-        : table === 'Equipment' ? 'equipment_id'
-        : table === 'Incidents' ? 'incident_id'
-        : table === 'Escalations' ? 'esc_id'
-        : table === 'Targets' ? 'target_id'
-        : table === 'Notifications' ? 'id'
-        : table === 'Settings' ? 'khoa'
-        : 'row_id';
-      const idx = rows.findIndex((r) => r[idKey] === id);
-      if (idx === -1) throw new Error(`Record ${id} not found in ${table}`);
-      rows[idx] = { ...rows[idx], ...patch };
-      return rows[idx] as any;
-    },
-    removeByPredicate: (table, predicate) => {
-      const rows = db[table] as Record<string, unknown>[];
-      const filtered = rows.filter((r) => !predicate(r as any));
-      (db as any)[table] = filtered;
-    },
-  };
+  return createMemoryDataStore(db);
 }
 
 describe('Tự động sinh chuỗi lịch họp định kỳ Trung tâm CECICS', () => {

@@ -1,6 +1,4 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { JWT } from 'google-auth-library';
 import {
   type BncAssignment,
   type BncGender,
@@ -10,6 +8,14 @@ import {
   normalizeBncName,
 } from '@/core/bnc-types';
 import { nowVnIso } from '@/core/time';
+import {
+  getSheetsAccessToken,
+  isSheetsStorageConfigured,
+  readJsonArrayFile,
+  readSheetTabRows,
+  replaceSheetTabRows,
+  writeJsonFileAtomic,
+} from './storage';
 
 export const BNC_PATIENTS_FILE = path.join(process.cwd(), 'data', 'standardized_patients.json');
 export const BNC_ASSIGNMENTS_FILE = path.join(process.cwd(), 'data', 'bnc_assignments.json');
@@ -52,66 +58,6 @@ const ASSIGNMENT_HEADERS = [
   'tao_luc',
   'cap_nhat_luc',
 ] as const;
-
-function isSheetsEnabled(): boolean {
-  return (
-    process.env.DATA_MODE === 'sheets' &&
-    Boolean(process.env.GOOGLE_SHEETS_ID) &&
-    Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL) &&
-    Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)
-  );
-}
-
-function getWriteJwt(): JWT {
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const key = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.replace(/\\n/g, '\n');
-  if (!email || !key) {
-    throw new Error('Thiếu GOOGLE_SERVICE_ACCOUNT_EMAIL hoặc GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY');
-  }
-  return new JWT({
-    email,
-    key,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-  });
-}
-
-async function getAccessToken(): Promise<string> {
-  const { token } = await getWriteJwt().getAccessToken();
-  if (!token) throw new Error('Không lấy được access token Service Account');
-  return token;
-}
-
-async function ensureSheetTab(sheetId: string, token: string, tabName: string, headers: readonly string[]) {
-  const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}?fields=sheets.properties.title`;
-  const metaRes = await fetch(metaUrl, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  });
-  if (!metaRes.ok) {
-    throw new Error(`Không đọc được metadata Google Sheets (${metaRes.status})`);
-  }
-  const meta = (await metaRes.json()) as { sheets?: { properties?: { title?: string } }[] };
-  const exists = (meta.sheets || []).some((s) => s.properties?.title === tabName);
-  if (!exists) {
-    const addUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}:batchUpdate`;
-    const addRes = await fetch(addUrl, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        requests: [{ addSheet: { properties: { title: tabName } } }],
-      }),
-    });
-    if (!addRes.ok) {
-      throw new Error(`Không tạo được tab ${tabName} trên Google Sheets (${addRes.status})`);
-    }
-    const headerUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(`${tabName}!A1`)}?valueInputOption=RAW`;
-    await fetch(headerUrl, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ values: [Array.from(headers)] }),
-    });
-  }
-}
 
 function normalizeGender(v: unknown): BncGender {
   const s = String(v || '').trim().toLowerCase();
@@ -205,88 +151,36 @@ function assignmentToRow(a: BncAssignment): string[] {
 }
 
 export function readLocalPatients(): StandardizedPatient[] {
-  try {
-    if (!fs.existsSync(BNC_PATIENTS_FILE)) return [];
-    const raw = JSON.parse(fs.readFileSync(BNC_PATIENTS_FILE, 'utf8'));
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
+  return readJsonArrayFile<StandardizedPatient>(BNC_PATIENTS_FILE, 'bnc-storage');
 }
 
 export function writeLocalPatients(items: StandardizedPatient[]) {
-  try {
-    fs.mkdirSync(path.dirname(BNC_PATIENTS_FILE), { recursive: true });
-    fs.writeFileSync(BNC_PATIENTS_FILE, JSON.stringify(items, null, 2), 'utf8');
-  } catch (err) {
-    // Trên Vercel serverless filesystem chỉ đọc — bỏ qua ghi cục bộ khi đã ghi Sheets
-    console.warn('[bnc-storage] Không ghi được file cục bộ standardized_patients.json:', err);
-  }
+  writeJsonFileAtomic(BNC_PATIENTS_FILE, items, { softFail: true, logTag: 'bnc-storage' });
 }
 
 export function readLocalAssignments(): BncAssignment[] {
-  try {
-    if (!fs.existsSync(BNC_ASSIGNMENTS_FILE)) return [];
-    const raw = JSON.parse(fs.readFileSync(BNC_ASSIGNMENTS_FILE, 'utf8'));
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
+  return readJsonArrayFile<BncAssignment>(BNC_ASSIGNMENTS_FILE, 'bnc-storage');
 }
 
 export function writeLocalAssignments(items: BncAssignment[]) {
-  try {
-    fs.mkdirSync(path.dirname(BNC_ASSIGNMENTS_FILE), { recursive: true });
-    fs.writeFileSync(BNC_ASSIGNMENTS_FILE, JSON.stringify(items, null, 2), 'utf8');
-  } catch (err) {
-    console.warn('[bnc-storage] Không ghi được file cục bộ bnc_assignments.json:', err);
-  }
+  writeJsonFileAtomic(BNC_ASSIGNMENTS_FILE, items, { softFail: true, logTag: 'bnc-storage' });
 }
 
 async function readSheetRows(tabName: string): Promise<unknown[][] | null> {
-  if (!isSheetsEnabled()) return null;
-  const sheetId = process.env.GOOGLE_SHEETS_ID!;
-  const token = await getAccessToken();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(`${tabName}!A2:P`)}?valueRenderOption=UNFORMATTED_VALUE`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  });
-  if (res.status === 400) return []; // Tab chưa tồn tại
-  if (!res.ok) {
-    throw new Error(`Sheets read ${tabName} lỗi (${res.status})`);
-  }
-  const data = (await res.json()) as { values?: unknown[][] };
-  return (data.values || []).filter((r) => r && r.length > 0 && r[0]);
+  if (!isSheetsStorageConfigured()) return null;
+  const token = await getSheetsAccessToken('readwrite');
+  return readSheetTabRows(process.env.GOOGLE_SHEETS_ID!, token, tabName, 'P');
 }
 
 async function replaceSheetRows(tabName: string, headers: readonly string[], rows: (string | number)[][]) {
-  if (!isSheetsEnabled()) return;
-  const sheetId = process.env.GOOGLE_SHEETS_ID!;
-  const token = await getAccessToken();
-  await ensureSheetTab(sheetId, token, tabName, headers);
-
-  const clearUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(`${tabName}!A1:P`)}:clear`;
-  await fetch(clearUrl, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  const values = [Array.from(headers), ...rows];
-  const putUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(`${tabName}!A1`)}?valueInputOption=RAW`;
-  const putRes = await fetch(putUrl, {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ values }),
-  });
-  if (!putRes.ok) {
-    throw new Error(`Sheets write ${tabName} lỗi (${putRes.status})`);
-  }
+  if (!isSheetsStorageConfigured()) return;
+  const token = await getSheetsAccessToken('readwrite');
+  await replaceSheetTabRows(process.env.GOOGLE_SHEETS_ID!, token, tabName, headers, rows, { endCol: 'P' });
 }
 
 export async function loadBncPatients(): Promise<StandardizedPatient[]> {
   const localSeed = readLocalPatients();
-  if (!isSheetsEnabled()) return localSeed;
+  if (!isSheetsStorageConfigured()) return localSeed;
 
   try {
     const rows = await readSheetRows(BNC_SHEET_TAB);
@@ -309,7 +203,7 @@ export async function saveBncPatients(items: StandardizedPatient[]): Promise<Sta
     .sort((a, b) => a.stt - b.stt || a.bnc_id.localeCompare(b.bnc_id))
     .map((p, idx) => ({ ...p, stt: p.stt || idx + 1 }));
   writeLocalPatients(sorted);
-  if (isSheetsEnabled()) {
+  if (isSheetsStorageConfigured()) {
     await replaceSheetRows(BNC_SHEET_TAB, PATIENT_HEADERS, sorted.map(patientToRow));
   }
   return sorted;
@@ -317,7 +211,7 @@ export async function saveBncPatients(items: StandardizedPatient[]): Promise<Sta
 
 export async function loadBncAssignments(): Promise<BncAssignment[]> {
   const local = readLocalAssignments();
-  if (!isSheetsEnabled()) return local;
+  if (!isSheetsStorageConfigured()) return local;
   try {
     const rows = await readSheetRows(BNC_ASSIGNMENTS_SHEET_TAB);
     if (rows && rows.length > 0) {
@@ -332,7 +226,7 @@ export async function loadBncAssignments(): Promise<BncAssignment[]> {
 
 export async function saveBncAssignments(items: BncAssignment[]): Promise<BncAssignment[]> {
   writeLocalAssignments(items);
-  if (isSheetsEnabled()) {
+  if (isSheetsStorageConfigured()) {
     await replaceSheetRows(BNC_ASSIGNMENTS_SHEET_TAB, ASSIGNMENT_HEADERS, items.map(assignmentToRow));
   }
   return items;

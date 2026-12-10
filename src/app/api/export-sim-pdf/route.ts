@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser, isDemoModeEnabled } from '@/lib/auth';
+import { requireAuth } from '@/lib/auth';
 import { canViewSimClass } from '@/core/permissions';
 import { getSnapshot } from '@/lib/repository';
 import { generateSimClassEOfficeHtml } from '@/lib/sim-pdf';
@@ -7,14 +7,12 @@ import { generateSimClassEOfficeHtml } from '@/lib/sim-pdf';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  let user = await getCurrentUser();
-  if (!user && isDemoModeEnabled()) {
-    const db = await getSnapshot();
-    user = db.Users[0] || null;
-  }
-  if (!user) {
-    return NextResponse.json({ ok: false, error: 'Vui lòng đăng nhập để xuất biểu mẫu.' }, { status: 401 });
-  }
+  const authRes = await requireAuth({
+    allowDemoFallback: true,
+    unauthorizedMessage: 'Vui lòng đăng nhập để xuất biểu mẫu.',
+  });
+  if (!authRes.ok) return authRes.response;
+  const { user } = authRes;
 
   const url = new URL(request.url);
   const simId = url.searchParams.get('sim_id');

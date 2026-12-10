@@ -1,5 +1,4 @@
-import fs from 'fs';
-import path from 'path';
+import { readJsonArrayFile, resolveLocalDataPath, writeJsonFileAtomic } from './storage';
 
 export interface ResearchProject {
   id: string;
@@ -15,28 +14,14 @@ export interface ResearchProject {
   linh_vuc: string;
 }
 
-const DATA_FILE = path.join(process.cwd(), 'data', 'research_projects.json');
+const DATA_FILE = resolveLocalDataPath(['data', 'research_projects.json']);
 
 export function getResearchProjects(): ResearchProject[] {
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const content = fs.readFileSync(DATA_FILE, 'utf8');
-      return JSON.parse(content) as ResearchProject[];
-    }
-  } catch (err) {
-    console.error('[ResearchProjects] Lỗi đọc danh sách đề tài:', err);
-  }
-  return [];
+  return readJsonArrayFile<ResearchProject>(DATA_FILE, 'ResearchProjects');
 }
 
 export function saveResearchProjects(projects: ResearchProject[]): boolean {
-  try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(projects, null, 2), 'utf8');
-    return true;
-  } catch (err) {
-    console.error('[ResearchProjects] Lỗi lưu danh sách đề tài:', err);
-    return false;
-  }
+  return writeJsonFileAtomic(DATA_FILE, projects, { softFail: true, logTag: 'ResearchProjects' });
 }
 
 export function upsertResearchProject(project: ResearchProject): ResearchProject[] {

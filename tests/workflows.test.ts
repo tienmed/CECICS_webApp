@@ -6,33 +6,16 @@ import {
   isEscalationCurrent,
   isEscalationExpired,
 } from '@/core/analytics';
-import { DomainError, executeAction, type DataStore } from '@/core/mutations';
+import { DomainError, createMemoryDataStore, executeAction, type DataStore } from '@/core/mutations';
 import { evaluateLoginAccess } from '@/core/permissions';
-import { idFieldOf, type Rec, type TableName } from '@/core/schema';
+import type { Rec } from '@/core/schema';
+import { isSimClassLocked, isSimSessionStarted } from '@/core/sim-sessions';
 import { addDaysYmd, todayVnYmd } from '@/core/time';
 import type { DatabaseSnapshot } from '@/core/types';
 import { buildMockSeed } from '@/lib/mock-seed';
 
 function createMemoryStore(seed: DatabaseSnapshot): DataStore {
-  const db: DatabaseSnapshot = JSON.parse(JSON.stringify(seed));
-  return {
-    getAll: () => db,
-    append<T extends TableName>(table: T, rec: Rec<T>) {
-      (db[table] as Rec<T>[]).push(rec);
-    },
-    update<T extends TableName>(table: T, id: string, patch: Partial<Rec<T>>): Rec<T> {
-      const idField = idFieldOf(table);
-      const list = db[table] as Record<string, unknown>[];
-      const idx = list.findIndex((r) => String(r[idField]) === String(id));
-      if (idx === -1) throw new Error(`NOT_FOUND:${table}:${id}`);
-      const merged = { ...list[idx], ...patch };
-      list[idx] = merged;
-      return merged as Rec<T>;
-    },
-    removeByPredicate<T extends TableName>(table: T, predicate: (rec: Rec<T>) => boolean) {
-      (db[table] as Rec<T>[]) = (db[table] as Rec<T>[]).filter((r) => !predicate(r));
-    },
-  };
+  return createMemoryDataStore(JSON.parse(JSON.stringify(seed)) as DatabaseSnapshot);
 }
 
 describe('Luồng nghiệp vụ MVP CECICS', () => {
@@ -556,5 +539,109 @@ describe('Luồng nghiệp vụ MVP CECICS', () => {
 
     expect(deleted.deleted_id).toBe(created.user_id);
     expect(store.getAll().Users.some((u) => u.user_id === created.user_id)).toBe(false);
+  });
+
+  it('khóa hoàn toàn lớp mô phỏng đã chạy (1 buổi) và chặn mọi thao tác thay đổi ở backend', () => {
+    const store = createMemoryStore(buildMockSeed(fixedNow));
+    const db = store.getAll();
+    const pastDate = addDaysYmd(todayVnYmd(fixedNow), -2);
+    const pastSim: Rec<'SimClasses'> = {
+      ...db.SimClasses[0],
+      sim_id: 'MP-2026-PAST',
+      ngay: pastDate,
+      gio_bd: '06:57',
+      gio_kt: '09:57',
+      trang_thai: 'Cần xét đặc biệt',
+      duyet_hanh_chinh: 'Chờ',
+      duyet_ky_thuat: 'Chờ',
+      danh_sach_buoi_json: '',
+    };
+    store.append('SimClasses', pastSim);
+
+    expect(isSimClassLocked(pastSim, fixedNow)).toBe(true);
+
+    const actions: Array<{ action: Parameters<typeof executeAction>[1]; payload: Record<string, unknown>; actor: string }> = [
+      { action: 'approveLateSimClass', payload: { sim_id: 'MP-2026-PAST', decision: 'approve' }, actor: 'bstien@pnt.edu.vn' },
+      { action: 'reviewSimClass', payload: { sim_id: 'MP-2026-PAST', trang_thai: 'Đã duyệt', room_id: 'P-TN-101' }, actor: 'bstien@pnt.edu.vn' },
+      { action: 'reviewSimClassAdmin', payload: { sim_id: 'MP-2026-PAST', decision: 'Đã duyệt' }, actor: 'bstien@pnt.edu.vn' },
+      { action: 'reviewSimClassTech', payload: { sim_id: 'MP-2026-PAST', decision: 'Đã duyệt', room_id: 'P-TN-101' }, actor: 'bstien@pnt.edu.vn' },
+      { action: 'sendSimClassReminder', payload: { sim_id: 'MP-2026-PAST' }, actor: 'bstien@pnt.edu.vn' },
+      { action: 'respondSimClassConfirmation', payload: { sim_id: 'MP-2026-PAST', response_type: 'Giữ nguyên' }, actor: 'bstien@pnt.edu.vn' },
+      { action: 'autoDispatchEquipment', payload: { sim_id: 'MP-2026-PAST', count: 1 }, actor: 'bstien@pnt.edu.vn' },
+    ];
+
+    for (const tc of actions) {
+      let caught: unknown;
+      try {
+        executeAction(store, tc.action, tc.payload, tc.actor, fixedNow);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(DomainError);
+      expect((caught as DomainError).code).toBe('CLASS_LOCKED');
+    }
+  });
+
+  it('lớp mô phỏng nhiều buổi: khóa riêng buổi đã chạy, vẫn cho điều chỉnh buổi tương lai, và khóa toàn bộ khi tất cả buổi đã chạy', () => {
+    const store = createMemoryStore(buildMockSeed(fixedNow));
+    const db = store.getAll();
+    const pastDate = addDaysYmd(todayVnYmd(fixedNow), -1);
+    const futureDate = addDaysYmd(todayVnYmd(fixedNow), 5);
+    const nextFutureDate = addDaysYmd(todayVnYmd(fixedNow), 6);
+
+    const multiSim: Rec<'SimClasses'> = {
+      ...db.SimClasses[0],
+      sim_id: 'MP-2026-MULTI',
+      ngay: pastDate,
+      ngay_kt: futureDate,
+      gio_bd: '08:00',
+      gio_kt: '11:30',
+      so_buoi: 2,
+      trang_thai: 'Đã phê duyệt',
+      danh_sach_buoi_json: JSON.stringify([
+        { buoi_so: 1, ngay: pastDate, buoi_hoc: 'Sáng', gio_bd: '08:00', gio_kt: '11:30', trang_thai_buoi: 'Kế hoạch' },
+        { buoi_so: 2, ngay: futureDate, buoi_hoc: 'Sáng', gio_bd: '08:00', gio_kt: '11:30', trang_thai_buoi: 'Kế hoạch' },
+      ]),
+    };
+    store.append('SimClasses', multiSim);
+
+    expect(isSimSessionStarted({ ngay: pastDate, gio_bd: '08:00' }, fixedNow)).toBe(true);
+    expect(isSimSessionStarted({ ngay: futureDate, gio_bd: '08:00' }, fixedNow)).toBe(false);
+    expect(isSimClassLocked(multiSim, fixedNow)).toBe(false);
+
+    // Chặn điều chỉnh Buổi 1 (đã chạy)
+    expect(() =>
+      executeAction(
+        store,
+        'respondSimClassConfirmation',
+        {
+          sim_id: 'MP-2026-MULTI',
+          response_type: 'Điều chỉnh',
+          phan_hoi_bo_mon: 'Đổi buổi 1',
+          dieu_chinh_buoi: [{ buoi_so: 1, ngay: nextFutureDate, gio_bd: '08:00', gio_kt: '11:30' }],
+        },
+        'bstien@pnt.edu.vn',
+        fixedNow
+      )
+    ).toThrowError(DomainError);
+
+    // Cho phép điều chỉnh Buổi 2 (chưa chạy)
+    const okRes = executeAction(
+      store,
+      'respondSimClassConfirmation',
+      {
+        sim_id: 'MP-2026-MULTI',
+        response_type: 'Điều chỉnh',
+        phan_hoi_bo_mon: 'Dời buổi 2 sang ngày hôm sau',
+        dieu_chinh_buoi: [{ buoi_so: 2, ngay: nextFutureDate, gio_bd: '08:00', gio_kt: '11:30' }],
+      },
+      'bstien@pnt.edu.vn',
+      fixedNow
+    );
+    expect((okRes.data as Rec<'SimClasses'>).trang_thai).toBe('Cần rà soát điều chỉnh');
+
+    // Khi thời gian đã vượt qua cả 2 buổi -> khóa toàn bộ lớp
+    const afterAll = new Date(`${addDaysYmd(nextFutureDate, 1)}T03:00:00Z`);
+    expect(isSimClassLocked(okRes.data as Rec<'SimClasses'>, afterAll)).toBe(true);
   });
 });

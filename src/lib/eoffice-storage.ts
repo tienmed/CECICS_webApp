@@ -1,11 +1,17 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { JWT } from 'google-auth-library';
 import type {
   EofficeProposalStatus,
   EofficeProposalThread,
   EofficeTimelineEvent,
 } from '@/core/eoffice-types';
+import {
+  getSheetsAccessToken,
+  isSheetsStorageConfigured,
+  readJsonArrayFile,
+  readSheetTabRows,
+  replaceSheetTabRows,
+  writeJsonFileAtomic,
+} from './storage';
 
 export const EOFFICE_PROPOSALS_FILE = path.join(process.cwd(), 'data', 'eoffice_proposals.json');
 export const EOFFICE_SHEET_TAB = 'EofficeProposals';
@@ -29,12 +35,7 @@ const SHEET_HEADERS = [
 const DEFAULT_TAG = 'Hành chính khác';
 
 export function isSheetsStorageEnabled(): boolean {
-  return (
-    process.env.DATA_MODE === 'sheets' &&
-    Boolean(process.env.GOOGLE_SHEETS_ID) &&
-    Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL) &&
-    Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY)
-  );
+  return isSheetsStorageConfigured();
 }
 
 function normalizeTagList(tags?: string[], fallbackToDefault = false): string[] {
@@ -167,97 +168,13 @@ export function mergeProposalThreads(
 }
 
 function readLocalJsonFile(): EofficeProposalThread[] {
-  try {
-    if (!fs.existsSync(EOFFICE_PROPOSALS_FILE)) {
-      return [];
-    }
-    const raw = fs.readFileSync(EOFFICE_PROPOSALS_FILE, 'utf-8').trim();
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as EofficeProposalThread[]).sort((a, b) =>
-      String(b.last_event_at || '').localeCompare(String(a.last_event_at || ''))
-    );
-  } catch (err) {
-    console.warn('[eoffice-storage] Không đọc được data/eoffice_proposals.json:', err);
-    return [];
-  }
+  return readJsonArrayFile<EofficeProposalThread>(EOFFICE_PROPOSALS_FILE, 'eoffice-storage').sort((a, b) =>
+    String(b.last_event_at || '').localeCompare(String(a.last_event_at || ''))
+  );
 }
 
 function writeLocalJsonFileAtomic(proposals: EofficeProposalThread[]): void {
-  const dir = path.dirname(EOFFICE_PROPOSALS_FILE);
-  fs.mkdirSync(dir, { recursive: true });
-  const tempPath = `${EOFFICE_PROPOSALS_FILE}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify(proposals, null, 2), 'utf-8');
-  fs.renameSync(tempPath, EOFFICE_PROPOSALS_FILE);
-}
-
-function getReadWriteJwtClient(): JWT {
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const key = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.replace(/\\n/g, '\n');
-  if (!email || !key) {
-    throw new Error('Thiếu GOOGLE_SERVICE_ACCOUNT_EMAIL hoặc GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY');
-  }
-  return new JWT({
-    email,
-    key,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-  });
-}
-
-function buildEditorPermissionError(sheetId: string, detail: string): Error {
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '<GOOGLE_SERVICE_ACCOUNT_EMAIL>';
-  return new Error(
-    `Không có quyền ghi Google Sheets tab "${EOFFICE_SHEET_TAB}" trên Sheet ${sheetId}. ` +
-      `Vui lòng cấp quyền Editor cho Service Account (${email}) trên Google Sheet này. Chi tiết: ${detail}`
-  );
-}
-
-async function getSheetTitles(sheetId: string, token: string): Promise<Set<string>> {
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    sheetId
-  )}?fields=sheets.properties.title`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Google Sheets metadata lỗi (${res.status}): ${text}`);
-  }
-  const meta = (await res.json()) as { sheets?: { properties?: { title?: string } }[] };
-  return new Set(
-    (meta.sheets || []).map((s) => s.properties?.title).filter((t): t is string => Boolean(t))
-  );
-}
-
-async function ensureSheetTabExists(sheetId: string, token: string): Promise<boolean> {
-  const titles = await getSheetTitles(sheetId, token);
-  if (titles.has(EOFFICE_SHEET_TAB)) {
-    return true;
-  }
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    sheetId
-  )}:batchUpdate`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      requests: [{ addSheet: { properties: { title: EOFFICE_SHEET_TAB } } }],
-    }),
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    if (res.status === 403) {
-      throw buildEditorPermissionError(sheetId, text);
-    }
-    throw new Error(`Không tạo được tab ${EOFFICE_SHEET_TAB} (${res.status}): ${text}`);
-  }
-  return false;
+  writeJsonFileAtomic(EOFFICE_PROPOSALS_FILE, proposals, { logTag: 'eoffice-storage' });
 }
 
 function parseSheetRow(row: unknown[]): EofficeProposalThread | null {
@@ -315,35 +232,13 @@ function toSheetRow(p: EofficeProposalThread): string[] {
 
 async function readFromSheets(): Promise<EofficeProposalThread[]> {
   const sheetId = process.env.GOOGLE_SHEETS_ID!;
-  const auth = getReadWriteJwtClient();
-  const { token } = await auth.getAccessToken();
-  if (!token) throw new Error('Không lấy được access token từ Service Account');
-
-  const titles = await getSheetTitles(sheetId, token);
-  if (!titles.has(EOFFICE_SHEET_TAB)) {
-    try {
-      await ensureSheetTabExists(sheetId, token);
-    } catch (err) {
-      console.warn('[eoffice-storage] Tab EofficeProposals chưa tồn tại và không tự tạo được:', err);
-    }
-    return [];
-  }
-
-  const range = encodeURIComponent(`${EOFFICE_SHEET_TAB}!A2:M`);
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    sheetId
-  )}/values/${range}?valueRenderOption=UNFORMATTED_VALUE`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
+  const token = await getSheetsAccessToken('readwrite');
+  const rows = await readSheetTabRows(sheetId, token, EOFFICE_SHEET_TAB, 'M', {
+    createIfMissing: true,
+    headers: SHEET_HEADERS,
   });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Đọc tab ${EOFFICE_SHEET_TAB} thất bại (${res.status}): ${text}`);
-  }
-  const json = (await res.json()) as { values?: unknown[][] };
   const proposals: EofficeProposalThread[] = [];
-  for (const row of json.values || []) {
+  for (const row of rows) {
     const item = parseSheetRow(row);
     if (item) proposals.push(item);
   }
@@ -354,50 +249,10 @@ async function readFromSheets(): Promise<EofficeProposalThread[]> {
 
 async function writeToSheets(proposals: EofficeProposalThread[]): Promise<void> {
   const sheetId = process.env.GOOGLE_SHEETS_ID!;
-  const auth = getReadWriteJwtClient();
-  const { token } = await auth.getAccessToken();
-  if (!token) throw new Error('Không lấy được access token từ Service Account');
-
-  await ensureSheetTabExists(sheetId, token);
-
-  const clearRange = encodeURIComponent(`${EOFFICE_SHEET_TAB}!A:M`);
-  const clearUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    sheetId
-  )}/values/${clearRange}:clear`;
-  const clearRes = await fetch(clearUrl, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
+  const token = await getSheetsAccessToken('readwrite');
+  await replaceSheetTabRows(sheetId, token, EOFFICE_SHEET_TAB, SHEET_HEADERS, proposals.map(toSheetRow), {
+    endCol: 'M',
   });
-  if (!clearRes.ok) {
-    const text = await clearRes.text();
-    if (clearRes.status === 403) {
-      throw buildEditorPermissionError(sheetId, text);
-    }
-    throw new Error(`Clear tab ${EOFFICE_SHEET_TAB} thất bại (${clearRes.status}): ${text}`);
-  }
-
-  const values: string[][] = [Array.from(SHEET_HEADERS), ...proposals.map(toSheetRow)];
-  const writeRange = encodeURIComponent(`${EOFFICE_SHEET_TAB}!A1`);
-  const writeUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-    sheetId
-  )}/values/${writeRange}?valueInputOption=RAW`;
-  const writeRes = await fetch(writeUrl, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ values }),
-    cache: 'no-store',
-  });
-  if (!writeRes.ok) {
-    const text = await writeRes.text();
-    if (writeRes.status === 403) {
-      throw buildEditorPermissionError(sheetId, text);
-    }
-    throw new Error(`Ghi tab ${EOFFICE_SHEET_TAB} thất bại (${writeRes.status}): ${text}`);
-  }
 }
 
 export async function readEofficeProposals(): Promise<{

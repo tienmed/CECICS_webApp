@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeDashboardMetrics } from '../src/core/analytics';
 import { buildMockSeed } from '../src/lib/mock-seed';
 import { generateExcelReportBuffer } from '../src/lib/excel-export';
-import { executeAction } from '../src/core/mutations';
-import type { DataStore } from '../src/core/mutations';
+import { createMemoryDataStore, executeAction } from '../src/core/mutations';
 import type { DatabaseSnapshot, VerificationLockRecord } from '../src/core/types';
 
 describe('Analytics & Multi-Room Hours Attribution', () => {
@@ -219,32 +218,10 @@ describe('Excel Generation Service (exceljs)', () => {
 });
 
 describe('Dual-Key Verification Locks State Machine', () => {
-  function createMockStore(db: DatabaseSnapshot): DataStore {
-    return {
-      getAll: () => db,
-      append: (table, record) => {
-        (db[table] as any[]).push(record);
-      },
-      update: (table, id, patch) => {
-        const idField = table === 'VerificationLocks' ? 'lock_id' : 'id';
-        const list = db[table] as any[];
-        const idx = list.findIndex((r) => r[idField] === id);
-        if (idx !== -1) {
-          list[idx] = { ...list[idx], ...patch };
-          return list[idx];
-        }
-        return patch as any;
-      },
-      removeByPredicate: (table, pred) => {
-        (db[table] as any[]) = (db[table] as any[]).filter((r) => !pred(r));
-      },
-    };
-  }
-
   it('handles layer 1 lock, layer 2 lock, unlock request, and layer 2 unlock', () => {
     const db = buildMockSeed(new Date('2026-11-20T08:00:00Z'));
     db.VerificationLocks = [];
-    const store = createMockStore(db);
+    const store = createMemoryDataStore(db);
 
     // 1. Layer 1 lock (Bộ môn xác nhận)
     const res1 = executeAction(

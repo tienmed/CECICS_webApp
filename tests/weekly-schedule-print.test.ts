@@ -1,9 +1,14 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   getAcademicWeekNumber,
   getNextWeekRange,
   generateWeeklySchedulePrintHtml,
   extractWeeklyScheduleItems,
+  resolveWeeklyScheduleRange,
+  findStaticWeeklySchedulePdf,
 } from '../src/lib/weekly-schedule-print';
 
 describe('getAcademicWeekNumber', () => {
@@ -88,5 +93,83 @@ describe('extractWeeklyScheduleItems', () => {
     expect(text).not.toContain('CANCEL');
     expect(items[0].giang_vien).toBe('GV A');
     expect(items[0].phong).toBe('Phòng 1');
+  });
+
+  it('trích xuất SimClasses qua sim-sessions.ts: lọc buổi Hủy và giữ override phòng/KTV từng buổi', () => {
+    const simDb: any = {
+      Users: [
+        { user_id: 'U-KTV-1', ho_ten: 'KTV Mặc Định' },
+        { user_id: 'U-KTV-2', ho_ten: 'KTV Riêng Buổi 2' },
+      ],
+      Rooms: [
+        { room_id: 'R1', ten: 'Phòng 1' },
+        { room_id: 'R2', ten: 'Phòng 2' },
+      ],
+      Sessions: [],
+      SimClasses: [
+        {
+          sim_id: 'SIM-2026-0001',
+          trang_thai: 'Đã duyệt',
+          ngay: '2026-12-01',
+          gio_bd: '08:00',
+          gio_kt: '11:00',
+          room_id: 'R1',
+          ktv_phu_trach: 'U-KTV-1',
+          doi_tuong_hoc_vien: 'Y5',
+          noi_dung: 'Hồi sức tim phổi',
+          giang_vien_phu_trach: 'BS. Minh',
+          thiet_bi_yeu_cau: 'Mô hình CPR',
+          danh_sach_buoi_json: JSON.stringify([
+            { buoi_so: 1, ngay: '2026-12-01', gio_bd: '08:00', gio_kt: '11:00', trang_thai_buoi: 'Hủy' },
+            {
+              buoi_so: 2,
+              ngay: '2026-12-02',
+              gio_bd: '13:30',
+              gio_kt: '16:30',
+              room_id: 'R1,R2',
+              ktv_phu_trach: 'U-KTV-2',
+              trang_thai_buoi: 'Đã lên lịch',
+            },
+          ]),
+        },
+      ],
+    };
+
+    const items = extractWeeklyScheduleItems(simDb, '2026-11-30', '2026-12-06');
+    expect(items).toHaveLength(1);
+    expect(items[0].ngay).toBe('02/12/2026');
+    expect(items[0].phong).toBe('Phòng 1, Phòng 2');
+    expect(items[0].ktv).toBe('KTV Riêng Buổi 2');
+  });
+});
+
+describe('resolveWeeklyScheduleRange & findStaticWeeklySchedulePdf', () => {
+  it('chuẩn hóa phạm vi tuần theo week, date, target=next hoặc tuần hiện tại', () => {
+    const byWeek = resolveWeeklyScheduleRange({ week: '12' });
+    expect(byWeek.weekNumber).toBe(12);
+    expect(byWeek.startDate).toBe('23/11/2026');
+    expect(byWeek.endDate).toBe('29/11/2026');
+
+    const byDate = resolveWeeklyScheduleRange({ date: '2026-12-03' });
+    expect(byDate.weekNumber).toBe(13);
+    expect(byDate.mondayYmd).toBe('2026-11-30');
+
+    const byNext = resolveWeeklyScheduleRange({ target: 'next', nowYmd: '2026-12-03' });
+    expect(byNext.weekNumber).toBe(14);
+    expect(byNext.mondayYmd).toBe('2026-12-07');
+  });
+
+  it('tìm file PDF lưu trữ tĩnh theo số tuần trong thư mục schedules', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cecics-sched-pdf-'));
+    const pdfPath = path.join(dir, 'Lich_Tuan_14_CECICS.pdf');
+    fs.writeFileSync(pdfPath, Buffer.from('%PDF-1.4 test'));
+
+    const found = findStaticWeeklySchedulePdf(14, dir);
+    expect(found).not.toBeNull();
+    expect(found?.filename).toBe('Lich_Tuan_14_CECICS.pdf');
+    expect(found?.content.toString('utf8')).toBe('%PDF-1.4 test');
+    expect(findStaticWeeklySchedulePdf(99, dir)).toBeNull();
+
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

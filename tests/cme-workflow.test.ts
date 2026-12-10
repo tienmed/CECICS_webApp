@@ -1,33 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { buildMockSeed } from '../src/lib/mock-seed';
-import { executeAction, type DataStore } from '../src/core/mutations';
+import { createMemoryDataStore, executeAction, type DataStore } from '../src/core/mutations';
 import { lookupStudentByCccdAndDob, registerCmeCourseAction, importLegacyCmeData } from '../src/core/cme';
-import type { Rec, TableName } from '../src/core/schema';
 import type { DatabaseSnapshot } from '../src/core/types';
 
-class MemoryDataStore implements DataStore {
-  db: DatabaseSnapshot;
-  constructor(seed: DatabaseSnapshot) {
-    this.db = JSON.parse(JSON.stringify(seed));
-  }
-  getAll(): DatabaseSnapshot {
-    return this.db;
-  }
-  append<T extends TableName>(table: T, record: Rec<T>): void {
-    (this.db[table] as unknown[]).push(record);
-  }
-  update<T extends TableName>(table: T, id: string, patch: Partial<Rec<T>>): Rec<T> {
-    const arr = this.db[table] as Array<Record<string, unknown>>;
-    const idField = table === 'Users' ? 'user_id' : table === 'CmeCourses' ? 'course_id' : table === 'CmeStudents' ? 'student_id' : table === 'CmeRegistrations' ? 'reg_id' : table === 'CmeAttendance' ? 'att_id' : table === 'CmeAssessments' ? 'asm_id' : table === 'CmeSurveys' ? 'survey_id' : table === 'CmeSettlements' ? 'settlement_id' : 'id';
-    const idx = arr.findIndex((x) => x[idField] === id);
-    if (idx === -1) throw new Error(`Not found ${id} in ${table}`);
-    arr[idx] = { ...arr[idx], ...patch };
-    return arr[idx] as Rec<T>;
-  }
-  removeByPredicate<T extends TableName>(table: T, predicate: (rec: Rec<T>) => boolean): void {
-    const arr = this.db[table] as Array<Rec<T>>;
-    this.db[table] = arr.filter((x) => !predicate(x)) as any;
-  }
+function createStore(seed: DatabaseSnapshot): DataStore {
+  return createMemoryDataStore(JSON.parse(JSON.stringify(seed)) as DatabaseSnapshot);
 }
 
 describe('CME Workflow & Legacy Import', () => {
@@ -46,7 +24,7 @@ describe('CME Workflow & Legacy Import', () => {
 
   it('2. Đăng ký khóa học mới tái sử dụng hồ sơ cũ & cập nhật chuyển khoản', () => {
     const seed = buildMockSeed();
-    const store = new MemoryDataStore(seed);
+    const store = createStore(seed);
 
     const regResult = registerCmeCourseAction(store, {
       course_id: 'CME-CPR-06',
@@ -74,7 +52,7 @@ describe('CME Workflow & Legacy Import', () => {
 
   it('3. Đẩy dữ liệu các khóa cũ hàng loạt (Legacy CME Data Import)', () => {
     const seed = buildMockSeed();
-    const store = new MemoryDataStore(seed);
+    const store = createStore(seed);
 
     const importRes = importLegacyCmeData(store, {
       courses: [
@@ -140,7 +118,7 @@ describe('CME Workflow & Legacy Import', () => {
 
   it('4. Luồng Quản trị: Duyệt đăng ký, Điểm danh, Lượng giá, Khảo sát và Giải chi', () => {
     const seed = buildMockSeed();
-    const store = new MemoryDataStore(seed);
+    const store = createStore(seed);
     const actor = 'cecics@pnt.edu.vn';
     const firstReg = seed.CmeRegistrations[0];
 

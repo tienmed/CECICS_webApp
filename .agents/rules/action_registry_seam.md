@@ -1,0 +1,30 @@
+---
+trigger: always_on
+---
+
+# Action Registry, Canonical Memory Store & Side-Effect Adapter Invariants
+
+1. **Single Source of Truth cho Action Allowlist (`ALL_ACTION_NAMES`)**:
+   - Mọi domain action phải được khai báo duy nhất trong `ALL_ACTION_NAMES` tại `src/core/actions/types.ts` (re-export qua `src/core/mutations.ts`).
+   - `src/app/api/actions/route.ts` bắt buộc dùng `z.enum(ALL_ACTION_NAMES)`, tuyệt đối không hardcode danh sách `ALLOWED_ACTIONS` thủ công.
+   - Các domain command mới hoặc tách ra từ `src/core/mutations.ts` đặt tại `src/core/actions/<domain>.ts` và gắn vào `MODULAR_ACTION_HANDLERS`; mọi route chuyển trạng thái nghiệp vụ (như `/api/verification-locks`, `/api/cme/import-legacy`) bắt buộc đi qua `runAction(...)` và ánh xạ `DomainError` bằng `domainErrorToHttpStatus(...)`.
+2. **Canonical In-Memory `DataStore` (`createMemoryDataStore`)**:
+   - Không tự viết tay `DataStore` fake/mock mới trong `tests/*.test.ts` hoặc `src/lib/`. Dùng duy nhất `createMemoryDataStore(db)` từ `src/core/memory-store.ts` (re-export từ `src/core/mutations.ts` và `src/core/index.ts`).
+3. **Injectable Side-Effect Seam (`src/lib/action-effects.ts`)**:
+   - Mọi side effect sau mutation ở chế độ local (đồng bộ GAS Calendar, email hoán đổi lịch) phải đi qua `dispatchLocalActionEffects(..., adapter, baseUrl)` với `ActionEffectAdapter` có thể inject spy trong unit test; không hardcode `http://localhost:3000`.
+4. **Unified Dual-Mode Storage Module (`src/lib/storage/`)**:
+   - Mọi module lưu trữ Google Sheets (`sheets.ts`, `bnc-storage.ts`, `eoffice-storage.ts`, bảng mới) bắt buộc dùng `src/lib/storage/sheets-client.ts` (`getSheetsAccessToken`, `getSheetTitles`, `ensureSheetTab`, `readSheetTabRows`, `replaceSheetTabRows`, `batchGetSheetRanges`) — không tự tạo `new JWT(...)` hay viết lại logic 403/metadata riêng.
+   - Mọi module lưu trữ JSON cục bộ (`local-store.ts`, `bnc-storage.ts`, `eoffice-storage.ts`, `meeting-storage.ts`, `research-projects.ts`) bắt buộc dùng `resolveLocalDataPath`, `readJsonArrayFile` và `writeJsonFileAtomic` từ `src/lib/storage/json-file.ts` để đảm bảo ghi nguyên tử và tự động chuyển `os.tmpdir()` trên Vercel/Lambda.
+   - Hydration CME và định mức vật tư tiêu hao chỉ nằm duy nhất tại `hydrateSnapshot` trong `src/lib/storage/snapshot-hydration.ts`.
+5. **Weekly Schedule Publishing Seam (`src/lib/weekly-schedule-print.ts`)**:
+   - Mọi luồng xuất bản lịch tuần (PDF & email) bắt buộc dùng `resolveWeeklyScheduleRange`, `extractWeeklyScheduleItems` và `findStaticWeeklySchedulePdf` từ `src/lib/weekly-schedule-print.ts` — tuyệt đối không hardcode dữ liệu mẫu tuần (như Tuần 12) trong route handler.
+   - Khi trích xuất `SimClasses`, bắt buộc đi qua `activeSimSessions`, `resolveSessionRoom`, `resolveSessionKtv` từ `src/core/sim-sessions.ts` và `parseRoomIds` từ `src/core/conflict.ts` để lọc buổi hủy và giữ đúng override phòng/KTV từng buổi.
+6. **Route Auth & Capability-Guard Seam (`src/lib/auth.ts` & `src/core/permissions.ts`)**:
+   - Mọi kiểm tra quyền nghiệp vụ (`manage_bnc`, `send_department_reports`, v.v.) bắt buộc khai báo trong `PermissionAction` & `canPerform` tại `src/core/permissions.ts` — tuyệt đối không viết hàm/mảng vai trò cục bộ trong route handler.
+   - Mọi route API yêu cầu đăng nhập, kiểm tra capability hoặc demo fallback bắt buộc đi qua `requireAuth({ permission?, allowDemoFallback?, snapshot? })` từ `src/lib/auth.ts`.
+7. **Escalation Lifecycle & Hours-Report Read-Model (`src/core/escalations.ts` & `src/core/hours-report.ts`)**:
+   - Toàn bộ quy tắc hết hiệu lực và quét cảnh báo (`isEscalationExpired`, `isEscalationActive`, `isEscalationCurrent`, `detectPendingEscalations`) nằm duy nhất tại `src/core/escalations.ts` (re-export qua `src/core/analytics.ts` và `src/core/index.ts`).
+   - Mọi luồng xuất báo cáo giờ giảng (Excel `/api/export-hours` & email bộ môn `/api/send-department-reports`) bắt buộc dùng `buildHoursReportContext` từ `src/core/hours-report.ts` để thống nhất nhãn cơ sở/bộ môn, trạng thái khóa 2 lớp và email đầu mối; phân tách danh sách phòng đa phòng luôn dùng `parseRoomIds` từ `src/core/conflict.ts`.
+8. **Kinh nghiệm `/speed` khi chạy Vitest & GAS build trên Windows**:
+   - Chạy Vitest bằng `node ./node_modules/vitest/vitest.mjs run` trực tiếp qua `run_command` (tránh `npx.ps1` bị chặn ExecutionPolicy và tránh `run_checks` gây lỗi `undefined (reading 'config')` trên Vitest v5 worker).
+   - Sau mọi thay đổi trong `src/core/`, luôn chạy `node apps-script/build.mjs` để đồng bộ `apps-script/dist/ALL_IN_ONE_CODE.js`.

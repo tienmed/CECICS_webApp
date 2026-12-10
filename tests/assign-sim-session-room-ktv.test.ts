@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildMockSeed } from '../src/lib/mock-seed';
-import { executeAction, DomainError, type DataStore } from '../src/core/mutations';
+import { createMemoryDataStore, executeAction, DomainError, type DataStore } from '../src/core/mutations';
 import { parseSimSessions, resolveSessionKtv, resolveSessionRoom } from '../src/core/sim-sessions';
 import { addDaysYmd } from '../src/core/time';
 import { ROLES, UNITS, type DatabaseSnapshot, type SimClassRecord } from '../src/core/types';
@@ -9,48 +9,7 @@ function createInMemoryStore(seed?: DatabaseSnapshot): DataStore {
   const db: DatabaseSnapshot = seed
     ? JSON.parse(JSON.stringify(seed))
     : buildMockSeed(new Date('2026-11-20T08:00:00.000Z'));
-  return {
-    getAll: () => db,
-    append: (table, record) => {
-      (db[table] as unknown[]).push(record);
-    },
-    update: (table, id, patch) => {
-      const rows = db[table] as Record<string, unknown>[];
-      const idKey =
-        table === 'Users'
-          ? 'user_id'
-          : table === 'Sessions'
-            ? 'session_id'
-            : table === 'Rooms'
-              ? 'room_id'
-              : table === 'SwapRequests'
-                ? 'swap_id'
-                : table === 'SimClasses'
-                  ? 'sim_id'
-                  : table === 'Equipment'
-                    ? 'equipment_id'
-                    : table === 'Incidents'
-                      ? 'incident_id'
-                      : table === 'Escalations'
-                        ? 'esc_id'
-                        : table === 'Targets'
-                          ? 'target_id'
-                          : table === 'Notifications'
-                            ? 'id'
-                            : table === 'Settings'
-                              ? 'khoa'
-                              : 'row_id';
-      const idx = rows.findIndex((r) => r[idKey] === id);
-      if (idx === -1) throw new Error(`Record ${id} not found in ${table}`);
-      rows[idx] = { ...rows[idx], ...patch };
-      return rows[idx] as any;
-    },
-    removeByPredicate: (table, predicate) => {
-      const rows = db[table] as Record<string, unknown>[];
-      const filtered = rows.filter((r) => !predicate(r as any));
-      (db as any)[table] = filtered;
-    },
-  };
+  return createMemoryDataStore(db);
 }
 
 describe('assignSimSessionRoomKtv — Gán phòng & KTV cho buổi mô phỏng trên /lich-giang', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildCleanDb } from '../src/lib/mock-seed';
-import type { DataStore } from '../src/core/mutations';
+import { createMemoryDataStore, type DataStore } from '../src/core/mutations';
 import {
   findStudentInSnapshot,
   lookupStudentLearningTranscript,
@@ -10,53 +10,10 @@ import {
   normalizePhoneNumber,
   normalizeDateString,
 } from '../src/core/cme';
-import type { Rec, TableName } from '../src/core/schema';
 import type { DatabaseSnapshot, CmeCourseRecord, CmeStudentRecord, CmeRegistrationRecord } from '../src/core/types';
 
-class MemoryDataStore implements DataStore {
-  db: DatabaseSnapshot;
-  constructor(seed: DatabaseSnapshot) {
-    this.db = JSON.parse(JSON.stringify(seed));
-  }
-  getAll(): DatabaseSnapshot {
-    return this.db;
-  }
-  append<T extends TableName>(table: T, record: Rec<T>): void {
-    (this.db[table] as unknown[]).push(record);
-  }
-  update<T extends TableName>(table: T, id: string, patch: Partial<Rec<T>>): Rec<T> {
-    const arr = this.db[table] as Array<Record<string, unknown>>;
-    const idField =
-      table === 'Users'
-        ? 'user_id'
-        : table === 'CmeCourses'
-          ? 'course_id'
-          : table === 'CmeStudents'
-            ? 'student_id'
-            : table === 'CmeRegistrations'
-              ? 'reg_id'
-              : table === 'CmeAttendance'
-                ? 'att_id'
-                : table === 'CmeAssessments'
-                  ? 'asm_id'
-                  : table === 'CmeSurveys'
-                    ? 'survey_id'
-                    : table === 'CmeSettlements'
-                      ? 'settlement_id'
-                      : 'id';
-    const idx = arr.findIndex((x) => x[idField] === id);
-    if (idx === -1) throw new Error(`Not found ${id} in ${table}`);
-    arr[idx] = { ...arr[idx], ...patch };
-    return arr[idx] as Rec<T>;
-  }
-  removeByPredicate<T extends TableName>(table: T, predicate: (rec: Rec<T>) => boolean): void {
-    const arr = this.db[table] as Array<Rec<T>>;
-    this.db[table] = arr.filter((x) => !predicate(x)) as any;
-  }
-}
-
 describe('CME Student History, Identity Resolution & Credit Accumulation', () => {
-  function createTestStore(): MemoryDataStore {
+  function createTestStore(): DataStore {
     const baseDb = buildCleanDb();
     // Khởi tạo các khóa học mẫu cho kiểm thử
     baseDb.CmeCourses = [
@@ -153,7 +110,7 @@ describe('CME Student History, Identity Resolution & Credit Accumulation', () =>
     baseDb.CmeRegistrations = [];
     baseDb.CmeAttendance = [];
     baseDb.CmeAssessments = [];
-    return new MemoryDataStore(baseDb);
+    return createMemoryDataStore(JSON.parse(JSON.stringify(baseDb)) as DatabaseSnapshot);
   }
 
   describe('1. Cross-course Identity Resolution (Không bị nhân bản CmeStudents)', () => {

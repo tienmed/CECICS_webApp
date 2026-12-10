@@ -1,5 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { DatabaseSnapshot } from '@/core/types';
 import { addDaysYmd, getMondayOfWeek, todayVnYmd } from '@/core/time';
+import { parseRoomIds } from '@/core/conflict';
+import { activeSimSessions, resolveSessionKtv, resolveSessionRoom } from '@/core/sim-sessions';
 import type { WeeklyScheduleItem } from '@/lib/weekly-schedule-email';
 
 export type { WeeklyScheduleItem };
@@ -34,6 +38,71 @@ export function getWeekRangeByNumber(week: number): { weekNumber: number; monday
 export function getNextWeekRange(ymd: string = todayVnYmd()) {
   const mondayYmd = addDaysYmd(getMondayOfWeek(ymd), 7);
   return { weekNumber: getAcademicWeekNumber(mondayYmd), mondayYmd, sundayYmd: addDaysYmd(mondayYmd, 6) };
+}
+
+export interface ResolvedWeeklyScheduleRange {
+  weekNumber: number;
+  mondayYmd: string;
+  sundayYmd: string;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Single canonical week-range resolver shared by PDF export and weekly email publishing routes.
+ */
+export function resolveWeeklyScheduleRange(params: {
+  week?: string | number | null;
+  date?: string | null;
+  target?: string | null;
+  nowYmd?: string;
+}): ResolvedWeeklyScheduleRange {
+  const weekStr = params.week !== undefined && params.week !== null ? String(params.week).trim() : '';
+  let weekNumber: number;
+  let mondayYmd: string;
+  let sundayYmd: string;
+
+  if (weekStr && /^\d+$/.test(weekStr)) {
+    ({ weekNumber, mondayYmd, sundayYmd } = getWeekRangeByNumber(Number(weekStr)));
+  } else if (params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)) {
+    mondayYmd = getMondayOfWeek(params.date);
+    sundayYmd = addDaysYmd(mondayYmd, 6);
+    weekNumber = getAcademicWeekNumber(mondayYmd);
+  } else if (params.target === 'next') {
+    ({ weekNumber, mondayYmd, sundayYmd } = getNextWeekRange(params.nowYmd || todayVnYmd()));
+  } else {
+    mondayYmd = getMondayOfWeek(params.nowYmd || todayVnYmd());
+    sundayYmd = addDaysYmd(mondayYmd, 6);
+    weekNumber = getAcademicWeekNumber(mondayYmd);
+  }
+
+  return {
+    weekNumber,
+    mondayYmd,
+    sundayYmd,
+    startDate: formatDmy(mondayYmd),
+    endDate: formatDmy(sundayYmd),
+  };
+}
+
+/**
+ * Looks up a pre-signed static PDF archive for the given academic week in public/schedules.
+ */
+export function findStaticWeeklySchedulePdf(
+  weekNumber: number,
+  schedulesDir: string = path.join(process.cwd(), 'public', 'schedules')
+): { filename: string; fullPath: string; content: Buffer } | null {
+  if (!fs.existsSync(schedulesDir)) return null;
+  const pdfFile = fs
+    .readdirSync(schedulesDir)
+    .find((f) => f.startsWith(`Lich_Tuan_${weekNumber}_`) && f.endsWith('.pdf'));
+  if (!pdfFile) return null;
+  const fullPath = path.join(schedulesDir, pdfFile);
+  return {
+    filename: pdfFile,
+    fullPath,
+    content: fs.readFileSync(fullPath),
+  };
 }
 
 export interface WeekListEntry {
@@ -100,6 +169,11 @@ export function extractWeeklyScheduleItems(db: AppSnapshot, mondayYmd: string, s
     });
   };
 
+  const formatRoomNames = (rawRoomId: string | undefined) =>
+    parseRoomIds(rawRoomId)
+      .map((id) => rooms.get(id) || id)
+      .join(', ');
+
   for (const s of db.Sessions || []) {
     if (!inRange(s.ngay) || s.trang_thai === 'Đã hủy') continue;
     const isMeet = s.loai === 'Họp';
@@ -110,7 +184,7 @@ export function extractWeeklyScheduleItems(db: AppSnapshot, mondayYmd: string, s
       s.gio_kt,
       {
         nhom_lop: s.lop || '',
-        phong: rooms.get(s.room_id) || '',
+        phong: formatRoomNames(s.room_id),
         noi_dung: [s.loai !== 'Giảng dạy' ? s.loai : '', s.hoc_phan, s.bai_giang].filter(Boolean).join(' – ').toUpperCase(),
         giang_vien: users.get(s.giang_vien_id) || s.giang_vien_id || '',
         chuan_bi: s.ghi_chu || '',
@@ -122,27 +196,21 @@ export function extractWeeklyScheduleItems(db: AppSnapshot, mondayYmd: string, s
 
   for (const c of db.SimClasses || []) {
     if (['Từ chối', 'Đã hủy'].includes(c.trang_thai)) continue;
-    let slots: { ngay: string; gio_bd: string; gio_kt: string }[] = [];
-    try {
-      const arr = JSON.parse(c.danh_sach_buoi_json || '[]');
-      if (Array.isArray(arr)) slots = arr.filter((x) => x && x.ngay).map((x) => ({ ngay: x.ngay, gio_bd: x.gio_bd || c.gio_bd, gio_kt: x.gio_kt || c.gio_kt }));
-    } catch {
-      /* ignore */
-    }
-    if (slots.length === 0 && c.ngay) slots = [{ ngay: c.ngay, gio_bd: c.gio_bd, gio_kt: c.gio_kt }];
-    for (const sl of slots) {
+    for (const sl of activeSimSessions(c)) {
       if (!inRange(sl.ngay)) continue;
+      const resolvedRoom = resolveSessionRoom(c, sl);
+      const resolvedKtv = resolveSessionKtv(c, sl);
       push(
         sl.ngay,
         sl.gio_bd,
         sl.gio_kt,
         {
           nhom_lop: c.doi_tuong_hoc_vien || '',
-          phong: rooms.get(c.room_id) || '',
+          phong: formatRoomNames(resolvedRoom),
           noi_dung: (c.noi_dung || '').toUpperCase(),
           giang_vien: c.giang_vien_phu_trach || '',
           chuan_bi: c.thiet_bi_yeu_cau || '',
-          ktv: c.ktv_phu_trach || '',
+          ktv: users.get(resolvedKtv) || resolvedKtv || '',
         },
         'NORMAL',
       );

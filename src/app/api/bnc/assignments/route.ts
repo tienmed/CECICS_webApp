@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/auth';
+import { requireAuth } from '@/lib/auth';
 import {
   type BncAssignment,
   type BncTargetKind,
@@ -12,19 +12,15 @@ import {
   makeBncTimestamp,
   saveBncAssignments,
 } from '@/lib/bnc-storage';
-import { canManageBnc } from '../route';
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-  }
-  if (!canManageBnc(user)) {
-    return NextResponse.json(
-      { error: 'Bạn không có quyền điều phối Bệnh nhân chuẩn vào buổi học.' },
-      { status: 403 }
-    );
-  }
+  const authRes = await requireAuth({
+    permission: 'manage_bnc',
+    unauthorizedMessage: 'Chưa đăng nhập',
+    forbiddenMessage: 'Bạn không có quyền điều phối Bệnh nhân chuẩn vào buổi học.',
+  });
+  if (!authRes.ok) return authRes.response;
+  const { user } = authRes;
 
   try {
     const body = (await req.json()) as {
@@ -144,13 +140,12 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-  }
-  if (!canManageBnc(user)) {
-    return NextResponse.json({ error: 'Bạn không có quyền gỡ phân công BNC.' }, { status: 403 });
-  }
+  const authRes = await requireAuth({
+    permission: 'manage_bnc',
+    unauthorizedMessage: 'Chưa đăng nhập',
+    forbiddenMessage: 'Bạn không có quyền gỡ phân công BNC.',
+  });
+  if (!authRes.ok) return authRes.response;
 
   try {
     const url = new URL(req.url);

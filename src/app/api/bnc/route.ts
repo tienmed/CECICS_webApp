@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/auth';
-import { hasAnyRole } from '@/core/permissions';
-import { ROLES, type UserRecord } from '@/core/types';
+import { requireAuth } from '@/lib/auth';
+import { canPerform } from '@/core/permissions';
 import {
   type BncGender,
   type BncStatus,
@@ -18,23 +17,10 @@ import {
   saveBncPatients,
 } from '@/lib/bnc-storage';
 
-export function canManageBnc(user: Pick<UserRecord, 'vai_tro' | 'kich_hoat'> | null | undefined): boolean {
-  if (!user || !user.kich_hoat) return false;
-  return hasAnyRole(user, [
-    ROLES.ADMIN,
-    ROLES.LANH_DAO,
-    ROLES.TRUONG_DON_VI,
-    ROLES.HANH_CHINH,
-    ROLES.DAO_TAO,
-    ROLES.KY_THUAT,
-  ]);
-}
-
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-  }
+  const authRes = await requireAuth({ unauthorizedMessage: 'Chưa đăng nhập' });
+  if (!authRes.ok) return authRes.response;
+  const { user } = authRes;
   try {
     const [patients, assignments] = await Promise.all([
       loadBncPatients(),
@@ -43,7 +29,7 @@ export async function GET() {
     return NextResponse.json({
       patients,
       assignments: assignments.filter((a) => a.trang_thai !== 'Đã hủy'),
-      canManage: canManageBnc(user),
+      canManage: canPerform(user, 'manage_bnc'),
     });
   } catch (err) {
     return NextResponse.json(
@@ -54,16 +40,13 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
-  }
-  if (!canManageBnc(user)) {
-    return NextResponse.json(
-      { error: 'Bạn không có quyền cập nhật danh sách Bệnh nhân chuẩn.' },
-      { status: 403 }
-    );
-  }
+  const authRes = await requireAuth({
+    permission: 'manage_bnc',
+    unauthorizedMessage: 'Chưa đăng nhập',
+    forbiddenMessage: 'Bạn không có quyền cập nhật danh sách Bệnh nhân chuẩn.',
+  });
+  if (!authRes.ok) return authRes.response;
+  const { user } = authRes;
 
   try {
     const body = (await req.json()) as Record<string, unknown>;

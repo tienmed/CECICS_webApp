@@ -92,6 +92,8 @@ export type PermissionAction =
   | 'manage_master_data'
   | 'manage_rooms'
   | 'view_hours_report'
+  | 'send_department_reports'
+  | 'manage_bnc'
   | 'access_admin_eoffice';
 
 export function canPerform(user: UserRecord | null | undefined, action: PermissionAction): boolean {
@@ -159,6 +161,10 @@ export function canPerform(user: UserRecord | null | undefined, action: Permissi
       );
     case 'view_hours_report':
       return hasAnyRole(user, [ROLES.LANH_DAO, ROLES.TRUONG_DON_VI, ROLES.HANH_CHINH, ROLES.DAO_TAO, ROLES.GIANG_VIEN]);
+    case 'send_department_reports':
+      return hasAnyRole(user, [ROLES.LANH_DAO, ROLES.TRUONG_DON_VI, ROLES.HANH_CHINH, ROLES.DAO_TAO]);
+    case 'manage_bnc':
+      return hasAnyRole(user, [ROLES.LANH_DAO, ROLES.TRUONG_DON_VI, ROLES.HANH_CHINH, ROLES.DAO_TAO, ROLES.KY_THUAT]);
     case 'access_admin_eoffice':
       return canAccessAdminEoffice(user);
     default:

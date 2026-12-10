@@ -178,4 +178,28 @@ describe('RBAC Matrix & Multi-Role Privilege Resolution', () => {
     expect(DEFAULT_RBAC_MATRIX[ROLES.HANH_CHINH][APP_MODULES.LOP_MO_PHONG]).toBe('WRITE');
     expect(canAccessModule(hanhChinhRoleUser, APP_MODULES.LOP_MO_PHONG, 'WRITE')).toBe(true);
   });
+
+  it('manage_bnc and send_department_reports capabilities enforce exact role policies', () => {
+    const mkUser = (vai_tro: Role[], kich_hoat = true): UserRecord => ({
+      user_id: 'U-TEST',
+      email: 'test@pnt.edu.vn',
+      ho_ten: 'Test',
+      vai_tro,
+      don_vi: 'CECICS',
+      bo_mon_id: '',
+      co_so: 'HH',
+      la_nguoi_ngoai: false,
+      kich_hoat,
+    });
+
+    expect(canPerform(mkUser([ROLES.ADMIN]), 'manage_bnc')).toBe(true);
+    expect(canPerform(mkUser([ROLES.KY_THUAT]), 'manage_bnc')).toBe(true);
+    expect(canPerform(mkUser([ROLES.GIANG_VIEN]), 'manage_bnc')).toBe(false);
+    expect(canPerform(mkUser([ROLES.HANH_CHINH], false), 'manage_bnc')).toBe(false);
+
+    expect(canPerform(mkUser([ROLES.DAO_TAO]), 'send_department_reports')).toBe(true);
+    expect(canPerform(mkUser([ROLES.LANH_DAO]), 'send_department_reports')).toBe(true);
+    expect(canPerform(mkUser([ROLES.KY_THUAT]), 'send_department_reports')).toBe(false);
+    expect(canPerform(mkUser([ROLES.GIANG_VIEN]), 'send_department_reports')).toBe(false);
+  });
 });

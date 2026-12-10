@@ -1,8 +1,9 @@
 import NextAuth from 'next-auth';
 import Google from 'next-auth/providers/google';
 import { cookies } from 'next/headers';
-import { evaluateLoginAccess } from '@/core/permissions';
-import type { UserRecord } from '@/core/types';
+import { NextResponse } from 'next/server';
+import { canPerform, evaluateLoginAccess, type PermissionAction } from '@/core/permissions';
+import type { DatabaseSnapshot, UserRecord } from '@/core/types';
 import { getSnapshot } from './repository';
 
 export const DEMO_COOKIE_NAME = 'cecics_demo_email';
@@ -109,4 +110,60 @@ export async function getCurrentUser(): Promise<UserRecord | null> {
   }
 
   return null;
+}
+
+export interface RequireAuthOptions {
+  permission?: PermissionAction;
+  allowDemoFallback?: boolean;
+  unauthorizedMessage?: string;
+  forbiddenMessage?: string;
+  snapshot?: DatabaseSnapshot;
+}
+
+export type RequireAuthResult =
+  | { ok: true; user: UserRecord; db?: DatabaseSnapshot }
+  | { ok: false; response: NextResponse };
+
+/**
+ * Unified route authentication & capability-guard seam.
+ * Absorbs session lookup, controlled demo fallback, canPerform() RBAC checks, and 401/403 replies.
+ */
+export async function requireAuth(options: RequireAuthOptions = {}): Promise<RequireAuthResult> {
+  let user = await getCurrentUser();
+  let db = options.snapshot;
+
+  if (!user && options.allowDemoFallback && isDemoModeEnabled()) {
+    db = db || (await getSnapshot());
+    user = db.Users[0] || null;
+  }
+
+  if (!user) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          ok: false,
+          code: 'UNAUTHORIZED',
+          error: options.unauthorizedMessage || 'Vui lòng đăng nhập.',
+        },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (options.permission && !canPerform(user, options.permission)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          ok: false,
+          code: 'FORBIDDEN',
+          error: options.forbiddenMessage || 'Bạn không có quyền thực hiện thao tác này.',
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { ok: true, user, db };
 }
