@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { DatabaseSnapshot } from '@/core/types';
 import { addDaysYmd, getMondayOfWeek, todayVnYmd } from '@/core/time';
 import { parseRoomIds } from '@/core/conflict';
@@ -82,26 +80,6 @@ export function resolveWeeklyScheduleRange(params: {
     sundayYmd,
     startDate: formatDmy(mondayYmd),
     endDate: formatDmy(sundayYmd),
-  };
-}
-
-/**
- * Looks up a pre-signed static PDF archive for the given academic week in public/schedules.
- */
-export function findStaticWeeklySchedulePdf(
-  weekNumber: number,
-  schedulesDir: string = path.join(process.cwd(), 'public', 'schedules')
-): { filename: string; fullPath: string; content: Buffer } | null {
-  if (!fs.existsSync(schedulesDir)) return null;
-  const pdfFile = fs
-    .readdirSync(schedulesDir)
-    .find((f) => f.startsWith(`Lich_Tuan_${weekNumber}_`) && f.endsWith('.pdf'));
-  if (!pdfFile) return null;
-  const fullPath = path.join(schedulesDir, pdfFile);
-  return {
-    filename: pdfFile,
-    fullPath,
-    content: fs.readFileSync(fullPath),
   };
 }
 

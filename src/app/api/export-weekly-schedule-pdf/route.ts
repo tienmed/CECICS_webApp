@@ -3,10 +3,10 @@ import { requireAuth } from '@/lib/auth';
 import { getSnapshot } from '@/lib/repository';
 import {
   extractWeeklyScheduleItems,
-  findStaticWeeklySchedulePdf,
   generateWeeklySchedulePrintHtml,
   resolveWeeklyScheduleRange,
 } from '@/lib/weekly-schedule-print';
+import { findStaticWeeklySchedulePdf } from '@/lib/weekly-schedule-archive';
 
 export const dynamic = 'force-dynamic';
 

@@ -6,9 +6,9 @@ import { resolveAppBaseUrl } from '@/lib/action-effects';
 import { buildWeeklyScheduleEmailHtml, type WeeklyScheduleItem } from '@/lib/weekly-schedule-email';
 import {
   extractWeeklyScheduleItems,
-  findStaticWeeklySchedulePdf,
   resolveWeeklyScheduleRange,
 } from '@/lib/weekly-schedule-print';
+import { findStaticWeeklySchedulePdf } from '@/lib/weekly-schedule-archive';
 
 export const dynamic = 'force-dynamic';
 

@@ -8,8 +8,8 @@ import {
   generateWeeklySchedulePrintHtml,
   extractWeeklyScheduleItems,
   resolveWeeklyScheduleRange,
-  findStaticWeeklySchedulePdf,
 } from '../src/lib/weekly-schedule-print';
+import { findStaticWeeklySchedulePdf } from '../src/lib/weekly-schedule-archive';
 
 describe('getAcademicWeekNumber', () => {
   it('tính đúng số tuần học', () => {
