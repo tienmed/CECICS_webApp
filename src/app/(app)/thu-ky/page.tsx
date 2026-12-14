@@ -45,6 +45,7 @@ export default function ThuKyPage() {
   const [processingStage, setProcessingStage] = useState('');
   const [processingProgress, setProcessingProgress] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [warningMessage, setWarningMessage] = useState('');
 
   // State kết quả biên bản đang soạn
   const [generatedMd, setGeneratedMd] = useState('');
@@ -165,6 +166,7 @@ export default function ThuKyPage() {
     }
 
     setErrorMessage('');
+    setWarningMessage('');
     setIsProcessing(true);
     setProcessingStage('Đang chuẩn bị dữ liệu cuộc họp...');
     setProcessingProgress(null);
@@ -194,6 +196,8 @@ export default function ThuKyPage() {
         model: string;
       }> = [];
 
+      const partialWarnings: string[] = [];
+
       for (let i = 0; i < audioFiles.length; i++) {
         const audioFile = audioFiles[i];
         setProcessingStage(
@@ -208,6 +212,12 @@ export default function ThuKyPage() {
           },
         });
 
+        if (asrResult.failedChunks > 0) {
+          partialWarnings.push(
+            `Tệp "${asrResult.fileName}": đã nhận dạng ${asrResult.chunksProcessed}/${asrResult.totalChunks} đoạn (bỏ qua đoạn ${asrResult.failedChunkIndices.join(', ')} do lỗi tạm thời).`
+          );
+        }
+
         audioTranscripts.push({
           name: asrResult.fileName,
           size: asrResult.size,
@@ -218,6 +228,10 @@ export default function ThuKyPage() {
           durationSeconds: asrResult.durationSeconds,
           model: asrResult.model,
         });
+      }
+
+      if (partialWarnings.length > 0) {
+        setWarningMessage(partialWarnings.join(' '));
       }
 
       // 2. Gửi nội dung đã bóc băng + các tệp văn bản nhỏ sang API tạo biên bản chuẩn hành chính
@@ -538,7 +552,7 @@ export default function ThuKyPage() {
                     id="file-upload-input"
                     type="file"
                     multiple
-                    accept=".docx,.xlsx,.xls,.mp3,.m4a,.wav,.jpg,.jpeg,.png,.txt,.md"
+                    accept=".docx,.xlsx,.xls,.mp3,.m4a,.wav,.ogg,.webm,.aac,.flac,.jpg,.jpeg,.png,.txt,.md"
                     className="hidden"
                     onChange={handleFileChange}
                   />
@@ -600,9 +614,38 @@ export default function ThuKyPage() {
                 />
               </div>
 
+              {warningMessage && !isProcessing && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs space-y-1">
+                  <p className="font-semibold">⚠️ Lưu ý bóc băng một phần:</p>
+                  <p>{warningMessage}</p>
+                </div>
+              )}
+
               {errorMessage && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs">
-                  {errorMessage}
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs space-y-2">
+                  <p>{errorMessage}</p>
+                  <button
+                    type="button"
+                    onClick={handleGenerateMinutes}
+                    disabled={isProcessing}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] transition disabled:opacity-50"
+                  >
+                    🔄 Thử lại ngay
+                  </button>
+                </div>
+              )}
+
+              {isProcessing && processingStage && (
+                <div className="p-2.5 bg-teal-50 border border-teal-200 rounded-lg space-y-1.5">
+                  <p className="text-[11px] font-medium text-teal-800">{processingStage}</p>
+                  {processingProgress !== null && (
+                    <div className="w-full bg-teal-100 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className="bg-teal-600 h-1.5 transition-all duration-300"
+                        style={{ width: `${Math.min(100, Math.max(5, processingProgress))}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
