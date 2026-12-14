@@ -9,6 +9,7 @@ import { canAccessAdminEoffice, canPerform, isAdmin } from '@/core/permissions';
 import { toVnDateTimeMs } from '@/core/time';
 import { ROLE_LABELS, type Role } from '@/core/types';
 import { useApp } from './AppProvider';
+import { ReleaseNotesModal } from './ReleaseNotesModal';
 
 interface NavItem {
   href: string;
@@ -466,6 +467,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </nav>
       </div>
+      {(user?.user_id || user?.email) && (
+        <ReleaseNotesModal
+          userKey={user.user_id || user.email}
+          canAccessAdmin={canAccessAdminEoffice(user)}
+        />
+      )}
     </div>
   );
 }
