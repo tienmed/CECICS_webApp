@@ -88,6 +88,29 @@ export interface MonthlyAdminMetrics {
     cme_courses_active: number;
     cme_registrations_count: number;
     top_departments: Array<{ department: string; sessions: number; hours: number }>;
+    location_breakdown?: {
+      at_center: { sessions: number; hours: number; classes_count: number };
+      external: { sessions: number; hours: number; classes_count: number };
+    };
+    program_breakdown?: Array<{
+      key: 'y_chinh_quy' | 'cu_nhan' | 'sau_dai_hoc' | 'lop_bo_mon' | 'cme' | 'khac';
+      label: string;
+      classes_count: number;
+      sessions: number;
+      hours: number;
+      at_center_sessions: number;
+      external_sessions: number;
+      students: number;
+    }>;
+    classes_in_month?: Array<{
+      name: string;
+      program_label: string;
+      location: 'Tại Trung tâm' | 'Nơi khác';
+      department: string;
+      sessions: number;
+      hours: number;
+      students?: number;
+    }>;
   };
   ky_thuat: {
     rooms_total_active: number;
@@ -99,6 +122,22 @@ export interface MonthlyAdminMetrics {
     equipment_broken: number;
     maintenance_logs_in_month: number;
     incidents_in_month: number;
+    maintenance_by_type?: Array<{ loai: string; count: number }>;
+    maintenance_details?: Array<{
+      ngay_thuc_hien: string;
+      equipment_name: string;
+      loai: string;
+      nguoi_thuc_hien: string;
+      noi_dung: string;
+      tinh_trang_sau: string;
+    }>;
+    incident_details?: Array<{
+      ngay_bao: string;
+      equipment_name: string;
+      mo_ta: string;
+      danh_gia: string;
+      trang_thai: string;
+    }>;
   };
   nghien_cuu: {
     projects_total: number;
@@ -112,6 +151,18 @@ export interface MonthlyAdminMetrics {
       chu_nhiem: string;
       trang_thai: string;
       linh_vuc: string;
+      bo_mon_phoi_hop?: string;
+      thoi_gian_bat_dau?: string;
+      thoi_gian_du_kien_hoan_thanh?: string;
+    }>;
+    eoffice_nckh_count?: number;
+    active_milestones_in_month?: number;
+    activities_in_month?: Array<{
+      ngay: string;
+      loai: string;
+      tieu_de: string;
+      nguoi_phu_trach: string;
+      trang_thai: string;
     }>;
   };
 }

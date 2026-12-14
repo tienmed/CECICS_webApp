@@ -14,11 +14,44 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.9.1';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '14/12/2026',
+    title: 'Nâng cấp chiều sâu số liệu Báo cáo tháng tổng hợp',
+    summary:
+      'Bổ sung phân tích chi tiết các lớp diễn ra tại Trung tâm và nơi khác theo nhóm đối tượng đào tạo, nhật ký bảo trì mô hình – thiết bị và các hoạt động NCKH phát sinh trong tháng.',
+    highlights: [
+      {
+        icon: '🎓',
+        title: 'Phân bổ lớp đào tạo tại Trung tâm & nơi khác theo nhóm đối tượng',
+        description:
+          'Thống kê chi tiết số lớp, số buổi tại Trung tâm vs nơi khác, tổng giờ và học viên theo từng nhóm (Y chính quy, Cử nhân, Sau đại học, Các lớp Bộ môn, CME) kèm danh sách lớp tiêu biểu trong tháng.',
+        href: '/hanh-chinh?tab=bao-cao-thang',
+        adminOnly: true,
+      },
+      {
+        icon: '🛠️',
+        title: 'Chi tiết công tác bảo trì mô hình – thiết bị & sự cố trong tháng',
+        description:
+          'Hiển thị phân loại lượt bảo trì, bảng nhật ký bảo trì chi tiết (ngày, thiết bị, loại, người thực hiện, nội dung, tình trạng sau) và danh sách sự cố thiết bị phát sinh.',
+        href: '/hanh-chinh?tab=bao-cao-thang',
+        adminOnly: true,
+      },
+      {
+        icon: '🔬',
+        title: 'Theo dõi các hoạt động NCKH phát sinh trong tháng',
+        description:
+          'Tổng hợp riêng bảng các hoạt động nghiên cứu khoa học, phiếu E-Office NCKH và mốc tiến độ trong tháng ngay phía trên danh mục đề tài NCKH.',
+        href: '/hanh-chinh?tab=bao-cao-thang',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.9.0',
     releasedAt: '14/12/2026',
     title: 'Báo cáo tháng tổng hợp Hành chính & Thông báo phiên bản mới',
     summary:

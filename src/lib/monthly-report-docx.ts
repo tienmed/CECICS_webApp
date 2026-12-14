@@ -424,6 +424,23 @@ function buildHeaderAndTitle(report: MonthlyAdminReportRecord): (Paragraph | Tab
   ];
 }
 
+function buildTableCaption(text: string): Paragraph {
+  return new Paragraph({
+    alignment: AlignmentType.LEFT,
+    keepNext: true,
+    spacing: { before: 120, after: 60, line: 260 },
+    children: [
+      new TextRun({
+        text: clean(text),
+        font: FONT_FAMILY,
+        size: 26, // 13pt
+        italics: true,
+        color: '000000',
+      }),
+    ],
+  });
+}
+
 function buildSectionBlocks(
   key: MonthlyReportSectionKey,
   orderNum: number,
@@ -489,47 +506,85 @@ function buildSectionBlocks(
   } else if (key === 'dao_tao') {
     const dt = m.dao_tao;
     blocks.push(buildSubHeading(`${orderNum}. Khối Đào tạo & Mô phỏng`));
+    const dtKpiRows: string[][] = [
+      ['1', 'Tổng số buổi hoạt động trong tháng (không tính buổi hủy)', fmtNum(dt.sessions_total)],
+      [
+        '2',
+        'Phân loại buổi (Giảng dạy / Coi thi / Họp chuyên môn)',
+        `${fmtNum(dt.sessions_teaching)} / ${fmtNum(dt.sessions_exam)} / ${fmtNum(dt.sessions_meeting)}`,
+      ],
+      ['3', 'Tổng thời lượng giờ giảng mô phỏng (giờ)', fmtNum(dt.teaching_hours_total)],
+      [
+        '4',
+        'Lớp thực hành mô phỏng (Tổng / Đã duyệt / Chờ rà soát)',
+        `${fmtNum(dt.sim_classes_total)} / ${fmtNum(dt.sim_classes_approved)} / ${fmtNum(dt.sim_classes_pending)}`,
+      ],
+      ['5', 'Tổng lượt sinh viên / học viên thực hành mô phỏng', fmtNum(dt.sim_students_total)],
+      [
+        '6',
+        'Số khóa CME đang hoạt động / Lượt đăng ký mới trong tháng',
+        `${fmtNum(dt.cme_courses_active)} / ${fmtNum(dt.cme_registrations_count)}`,
+      ],
+    ];
+    if (dt.location_breakdown) {
+      dtKpiRows.push([
+        '7',
+        'Phân bổ địa điểm tổ chức (Tại Trung tâm / Nơi khác — số buổi)',
+        `${fmtNum(dt.location_breakdown.at_center.sessions)} / ${fmtNum(dt.location_breakdown.external.sessions)}`,
+      ]);
+    }
     blocks.push(
-      buildGridTable(
-        ['STT', 'Chỉ tiêu nghiệp vụ Đào tạo', 'Số liệu'],
-        [
-          ['1', 'Tổng số buổi hoạt động trong tháng (không tính buổi hủy)', fmtNum(dt.sessions_total)],
-          [
-            '2',
-            'Phân loại buổi (Giảng dạy / Coi thi / Họp chuyên môn)',
-            `${fmtNum(dt.sessions_teaching)} / ${fmtNum(dt.sessions_exam)} / ${fmtNum(dt.sessions_meeting)}`,
-          ],
-          ['3', 'Tổng thời lượng giờ giảng mô phỏng (giờ)', fmtNum(dt.teaching_hours_total)],
-          [
-            '4',
-            'Lớp thực hành mô phỏng (Tổng / Đã duyệt / Chờ rà soát)',
-            `${fmtNum(dt.sim_classes_total)} / ${fmtNum(dt.sim_classes_approved)} / ${fmtNum(dt.sim_classes_pending)}`,
-          ],
-          ['5', 'Tổng lượt sinh viên / học viên thực hành mô phỏng', fmtNum(dt.sim_students_total)],
-          ['6', 'Số khóa CME đang hoạt động / Lượt đăng ký mới trong tháng', `${fmtNum(dt.cme_courses_active)} / ${fmtNum(dt.cme_registrations_count)}`],
-        ],
-        [0.08, 0.62, 0.3],
-        [2]
-      )
+      buildGridTable(['STT', 'Chỉ tiêu nghiệp vụ Đào tạo', 'Số liệu'], dtKpiRows, [0.08, 0.62, 0.3], [2])
     );
 
-    if (dt.top_departments.length > 0) {
+    const activePrograms = (dt.program_breakdown || []).filter(
+      (p) => p.sessions > 0 || p.classes_count > 0 || p.hours > 0
+    );
+    if (activePrograms.length > 0) {
       blocks.push(
-        new Paragraph({
-          alignment: AlignmentType.LEFT,
-          keepNext: true,
-          spacing: { before: 120, after: 60, line: 260 },
-          children: [
-            new TextRun({
-              text: 'Thống kê giờ giảng theo Bộ môn / Học phần tiêu biểu:',
-              font: FONT_FAMILY,
-              size: 26,
-              italics: true,
-              color: '000000',
-            }),
-          ],
-        })
+        buildTableCaption(
+          'Phân bổ các lớp diễn ra trong tháng theo đối tượng & địa điểm (Tại Trung tâm / Nơi khác):'
+        )
       );
+      blocks.push(
+        buildGridTable(
+          ['STT', 'Nhóm đối tượng / Chương trình', 'Số lớp', 'Tại TT (buổi)', 'Nơi khác (buổi)', 'Tổng giờ'],
+          activePrograms.map((p, idx) => [
+            String(idx + 1),
+            p.label,
+            fmtNum(p.classes_count),
+            fmtNum(p.at_center_sessions),
+            fmtNum(p.external_sessions),
+            fmtNum(p.hours),
+          ]),
+          [0.07, 0.37, 0.12, 0.15, 0.15, 0.14],
+          [2, 3, 4, 5]
+        )
+      );
+    }
+
+    const classesInMonth = dt.classes_in_month || [];
+    if (classesInMonth.length > 0) {
+      blocks.push(buildTableCaption('Danh sách các lớp/khóa tiêu biểu diễn ra trong tháng:'));
+      blocks.push(
+        buildGridTable(
+          ['STT', 'Tên lớp / Khóa học', 'Nhóm đối tượng', 'Địa điểm', 'Số buổi', 'Tổng giờ'],
+          classesInMonth.map((c, idx) => [
+            String(idx + 1),
+            c.name,
+            c.program_label,
+            c.location,
+            fmtNum(c.sessions),
+            fmtNum(c.hours),
+          ]),
+          [0.06, 0.34, 0.22, 0.16, 0.11, 0.11],
+          [4, 5]
+        )
+      );
+    }
+
+    if (dt.top_departments.length > 0) {
+      blocks.push(buildTableCaption('Thống kê giờ giảng theo Bộ môn / Học phần tiêu biểu:'));
       blocks.push(
         buildGridTable(
           ['STT', 'Bộ môn / Học phần', 'Số buổi', 'Tổng giờ giảng'],
@@ -566,39 +621,86 @@ function buildSectionBlocks(
         [2]
       )
     );
+
+    const maintenanceDetails = kt.maintenance_details || [];
+    if (maintenanceDetails.length > 0) {
+      blocks.push(buildTableCaption('Chi tiết công tác bảo trì mô hình – thiết bị trong tháng:'));
+      blocks.push(
+        buildGridTable(
+          ['STT', 'Ngày', 'Thiết bị / Mô hình', 'Loại bảo trì', 'Nội dung & Tình trạng sau'],
+          maintenanceDetails.map((item, idx) => [
+            String(idx + 1),
+            item.ngay_thuc_hien || '—',
+            item.equipment_name || '—',
+            item.loai || '—',
+            item.tinh_trang_sau && item.tinh_trang_sau !== '—'
+              ? `${item.noi_dung} (${item.tinh_trang_sau})`
+              : item.noi_dung || '—',
+          ]),
+          [0.06, 0.13, 0.26, 0.18, 0.37]
+        )
+      );
+    }
+
+    const incidentDetails = kt.incident_details || [];
+    if (incidentDetails.length > 0) {
+      blocks.push(buildTableCaption('Chi tiết sự cố kỹ thuật thiết bị phát sinh trong tháng:'));
+      blocks.push(
+        buildGridTable(
+          ['STT', 'Ngày báo', 'Thiết bị / Mô hình', 'Mô tả sự cố', 'Đánh giá / Trạng thái'],
+          incidentDetails.map((item, idx) => [
+            String(idx + 1),
+            item.ngay_bao || '—',
+            item.equipment_name || '—',
+            item.mo_ta || '—',
+            `${item.danh_gia || 'Chưa đánh giá'} / ${item.trang_thai || '—'}`,
+          ]),
+          [0.06, 0.13, 0.25, 0.34, 0.22]
+        )
+      );
+    }
   } else if (key === 'nghien_cuu') {
     const nc = m.nghien_cuu;
     blocks.push(buildSubHeading(`${orderNum}. Khối Nghiên cứu Khoa học`));
+    const ncKpiRows: string[][] = [
+      ['1', 'Tổng số đề tài / sáng kiến đang theo dõi tại Trung tâm', fmtNum(nc.projects_total)],
+      ['2', 'Đề tài ở giai đoạn Ý tưởng / Đang thực hiện', `${fmtNum(nc.projects_idea)} / ${fmtNum(nc.projects_in_progress)}`],
+      ['3', 'Đề tài Đã nghiệm thu / Đã công bố (Bài báo, Hội nghị)', `${fmtNum(nc.projects_accepted)} / ${fmtNum(nc.projects_published)}`],
+    ];
+    if (
+      typeof nc.eoffice_nckh_count === 'number' ||
+      typeof nc.active_milestones_in_month === 'number'
+    ) {
+      ncKpiRows.push([
+        '4',
+        'Văn bản E-Office NCKH / Mốc tiến độ đề tài trong tháng',
+        `${fmtNum(nc.eoffice_nckh_count || 0)} / ${fmtNum(nc.active_milestones_in_month || 0)}`,
+      ]);
+    }
     blocks.push(
-      buildGridTable(
-        ['STT', 'Chỉ tiêu Nghiên cứu Khoa học', 'Số liệu'],
-        [
-          ['1', 'Tổng số đề tài / sáng kiến đang theo dõi tại Trung tâm', fmtNum(nc.projects_total)],
-          ['2', 'Đề tài ở giai đoạn Ý tưởng / Đang thực hiện', `${fmtNum(nc.projects_idea)} / ${fmtNum(nc.projects_in_progress)}`],
-          ['3', 'Đề tài Đã nghiệm thu / Đã công bố (Bài báo, Hội nghị)', `${fmtNum(nc.projects_accepted)} / ${fmtNum(nc.projects_published)}`],
-        ],
-        [0.08, 0.62, 0.3],
-        [2]
-      )
+      buildGridTable(['STT', 'Chỉ tiêu Nghiên cứu Khoa học', 'Số liệu'], ncKpiRows, [0.08, 0.62, 0.3], [2])
     );
 
-    if (nc.projects_list.length > 0) {
+    const activitiesInMonth = nc.activities_in_month || [];
+    if (activitiesInMonth.length > 0) {
+      blocks.push(buildTableCaption('Hoạt động NCKH phát sinh trong tháng:'));
       blocks.push(
-        new Paragraph({
-          alignment: AlignmentType.LEFT,
-          keepNext: true,
-          spacing: { before: 120, after: 60, line: 260 },
-          children: [
-            new TextRun({
-              text: 'Danh mục đề tài nghiên cứu khoa học đang quản lý:',
-              font: FONT_FAMILY,
-              size: 26,
-              italics: true,
-              color: '000000',
-            }),
-          ],
-        })
+        buildGridTable(
+          ['STT', 'Ngày', 'Phân loại', 'Nội dung / Tiêu đề', 'Phụ trách & Trạng thái'],
+          activitiesInMonth.map((act, idx) => [
+            String(idx + 1),
+            act.ngay || '—',
+            act.loai || '—',
+            act.tieu_de || '—',
+            `${act.nguoi_phu_trach || '—'} (${act.trang_thai || '—'})`,
+          ]),
+          [0.06, 0.13, 0.2, 0.37, 0.24]
+        )
       );
+    }
+
+    if (nc.projects_list.length > 0) {
+      blocks.push(buildTableCaption('Danh mục đề tài nghiên cứu khoa học đang quản lý:'));
       blocks.push(
         buildGridTable(
           ['STT', 'Tên đề tài / Sáng kiến', 'Chủ nhiệm', 'Trạng thái'],

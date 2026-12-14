@@ -75,6 +75,23 @@ function formatVnDateTime(value?: string | null): string {
   return `${get('day')}/${get('month')}/${get('year')}, ${hour}:${get('minute')}:${get('second')}`;
 }
 
+function formatVnDate(value?: string | null): string {
+  if (!value) return '—';
+  const trimmed = String(value).trim();
+  if (!trimmed) return '—';
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) return trimmed;
+  const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (isoDateMatch) {
+    return `${isoDateMatch[3]}/${isoDateMatch[2]}/${isoDateMatch[1]}`;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return trimmed;
+  const parts = VN_DATETIME_FORMATTER.formatToParts(parsed);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('day')}/${get('month')}/${get('year')}`;
+}
+
 function formatVnd(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
   return `${VN_NUMBER_FORMATTER.format(safe)} đ`;
@@ -888,6 +905,20 @@ export default function MonthlyAdminReportPanel() {
                               {formatNumber(dt.teaching_hours_total)} giờ
                             </span>
                           </div>
+                          {dt.location_breakdown && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-600">Địa điểm giảng:</span>
+                              <span className="font-semibold text-slate-900">
+                                <span className="text-teal-700">
+                                  {formatNumber(dt.location_breakdown.at_center.sessions)} tại TT
+                                </span>{' '}
+                                ·{' '}
+                                <span className="text-amber-700">
+                                  {formatNumber(dt.location_breakdown.external.sessions)} nơi khác
+                                </span>
+                              </span>
+                            </div>
+                          )}
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-600">Lớp mô phỏng:</span>
                             <span className="font-semibold text-slate-900">
@@ -1049,7 +1080,7 @@ export default function MonthlyAdminReportPanel() {
                 )}
 
                 {includedSections.includes('dao_tao') && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-bold text-slate-900">
                         🎓 Chi tiết Khối Đào tạo &amp; Mô phỏng
@@ -1065,34 +1096,227 @@ export default function MonthlyAdminReportPanel() {
                       </div>
                     </div>
 
-                    {displayMetrics.dao_tao.top_departments.length > 0 ? (
-                      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                        <table className="min-w-full text-xs">
-                          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                            <tr>
-                              <th className="px-3 py-2 text-left font-semibold">
-                                Bộ môn / Đơn vị phối hợp
-                              </th>
-                              <th className="px-3 py-2 text-right font-semibold">Số buổi</th>
-                              <th className="px-3 py-2 text-right font-semibold">Tổng giờ giảng</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {displayMetrics.dao_tao.top_departments.map((dep, i) => (
-                              <tr key={`${dep.department}-${i}`} className="hover:bg-slate-50/70">
-                                <td className="px-3 py-2 text-slate-900 font-medium">
-                                  {dep.department}
-                                </td>
-                                <td className="px-3 py-2 text-right text-slate-700">
-                                  {formatNumber(dep.sessions)}
-                                </td>
-                                <td className="px-3 py-2 text-right font-semibold text-teal-800">
-                                  {formatNumber(dep.hours)} giờ
-                                </td>
+                    {/* 2 thẻ so sánh Tại Trung tâm CECICS vs Tại Nơi khác */}
+                    {displayMetrics.dao_tao.location_breakdown && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-3 flex items-center justify-between gap-3">
+                          <div>
+                            <div className="font-semibold text-teal-900">
+                              🏥 Tại Trung tâm CECICS
+                            </div>
+                            <div className="text-[11px] text-teal-700 mt-0.5">
+                              {formatNumber(
+                                displayMetrics.dao_tao.location_breakdown.at_center.classes_count
+                              )}{' '}
+                              lớp/khóa diễn ra tại Trung tâm
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-base font-bold text-teal-900">
+                              {formatNumber(
+                                displayMetrics.dao_tao.location_breakdown.at_center.sessions
+                              )}{' '}
+                              buổi
+                            </div>
+                            <div className="text-[11px] font-medium text-teal-700">
+                              {formatNumber(
+                                displayMetrics.dao_tao.location_breakdown.at_center.hours
+                              )}{' '}
+                              giờ
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 flex items-center justify-between gap-3">
+                          <div>
+                            <div className="font-semibold text-amber-900">📍 Tại Nơi khác</div>
+                            <div className="text-[11px] text-amber-800 mt-0.5">
+                              {formatNumber(
+                                displayMetrics.dao_tao.location_breakdown.external.classes_count
+                              )}{' '}
+                              lớp/khóa ngoài cơ sở CECICS
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-base font-bold text-amber-900">
+                              {formatNumber(
+                                displayMetrics.dao_tao.location_breakdown.external.sessions
+                              )}{' '}
+                              buổi
+                            </div>
+                            <div className="text-[11px] font-medium text-amber-800">
+                              {formatNumber(
+                                displayMetrics.dao_tao.location_breakdown.external.hours
+                              )}{' '}
+                              giờ
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bảng phân bổ các lớp theo đối tượng */}
+                    {(displayMetrics.dao_tao.program_breakdown?.length ?? 0) > 0 && (
+                      <div className="space-y-1.5">
+                        <h4 className="text-xs font-semibold text-slate-700">
+                          Phân bổ các lớp diễn ra trong tháng theo đối tượng
+                        </h4>
+                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                              <tr>
+                                <th className="px-3 py-2 text-left font-semibold">Nhóm đối tượng</th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Số lớp
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Buổi tại TT
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Buổi nơi khác
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Tổng giờ
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Học viên
+                                </th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {displayMetrics.dao_tao.program_breakdown?.map((prog) => (
+                                <tr key={prog.key} className="hover:bg-slate-50/70">
+                                  <td className="px-3 py-2 text-slate-900 font-medium whitespace-nowrap">
+                                    {prog.label}
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-slate-700">
+                                    {formatNumber(prog.classes_count)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-medium text-teal-700">
+                                    {formatNumber(prog.at_center_sessions)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-medium text-amber-700">
+                                    {formatNumber(prog.external_sessions)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                    {formatNumber(prog.hours)} giờ
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-slate-700">
+                                    {formatNumber(prog.students)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bảng danh sách các lớp / khóa tiêu biểu diễn ra trong tháng */}
+                    {(displayMetrics.dao_tao.classes_in_month?.length ?? 0) > 0 && (
+                      <div className="space-y-1.5">
+                        <h4 className="text-xs font-semibold text-slate-700">
+                          Danh sách các lớp / khóa tiêu biểu diễn ra trong tháng (
+                          {displayMetrics.dao_tao.classes_in_month?.length})
+                        </h4>
+                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                              <tr>
+                                <th className="px-3 py-2 text-left font-semibold">Tên lớp / khóa</th>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Nhóm đối tượng
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Địa điểm
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold">
+                                  Bộ môn / Đơn vị
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Số buổi
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
+                                  Giờ
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {displayMetrics.dao_tao.classes_in_month?.map((cls, i) => (
+                                <tr
+                                  key={`${cls.name}-${cls.location}-${i}`}
+                                  className="hover:bg-slate-50/70"
+                                >
+                                  <td className="px-3 py-2 text-slate-900 font-medium">
+                                    {cls.name}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                    {cls.program_label}
+                                  </td>
+                                  <td className="px-3 py-2 whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                        cls.location === 'Tại Trung tâm'
+                                          ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                                      }`}
+                                    >
+                                      {cls.location}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-600">
+                                    {cls.department || '—'}
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-slate-700">
+                                    {formatNumber(cls.sessions)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-semibold text-teal-800 whitespace-nowrap">
+                                    {formatNumber(cls.hours)} giờ
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bảng phân bổ giờ giảng theo Bộ môn / Đơn vị phối hợp */}
+                    {displayMetrics.dao_tao.top_departments.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <h4 className="text-xs font-semibold text-slate-700">
+                          Phân bổ giờ giảng theo Bộ môn / Đơn vị phối hợp
+                        </h4>
+                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                              <tr>
+                                <th className="px-3 py-2 text-left font-semibold">
+                                  Bộ môn / Đơn vị phối hợp
+                                </th>
+                                <th className="px-3 py-2 text-right font-semibold">Số buổi</th>
+                                <th className="px-3 py-2 text-right font-semibold">
+                                  Tổng giờ giảng
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {displayMetrics.dao_tao.top_departments.map((dep, i) => (
+                                <tr key={`${dep.department}-${i}`} className="hover:bg-slate-50/70">
+                                  <td className="px-3 py-2 text-slate-900 font-medium">
+                                    {dep.department}
+                                  </td>
+                                  <td className="px-3 py-2 text-right text-slate-700">
+                                    {formatNumber(dep.sessions)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-semibold text-teal-800">
+                                    {formatNumber(dep.hours)} giờ
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     ) : (
                       <p className="text-xs text-slate-500 italic">
@@ -1103,7 +1327,7 @@ export default function MonthlyAdminReportPanel() {
                 )}
 
                 {includedSections.includes('ky_thuat') && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3.5">
                     <h3 className="text-sm font-bold text-slate-900">
                       🛠️ Chi tiết Khối Kỹ thuật &amp; Vật tư
                     </h3>
@@ -1146,11 +1370,148 @@ export default function MonthlyAdminReportPanel() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Badge phân loại bảo trì trong tháng */}
+                    {(displayMetrics.ky_thuat.maintenance_by_type?.length ?? 0) > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs text-slate-500">
+                          Phân loại bảo trì trong tháng:
+                        </span>
+                        {displayMetrics.ky_thuat.maintenance_by_type?.map((item) => (
+                          <span
+                            key={item.loai}
+                            className="px-2 py-0.5 rounded-full bg-white border border-amber-200 text-xs text-amber-900"
+                          >
+                            {item.loai}: <strong>{formatNumber(item.count)}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Bảng công tác bảo trì mô hình – thiết bị trong tháng */}
+                    <div className="space-y-1.5">
+                      <h4 className="text-xs font-semibold text-slate-700">
+                        Công tác bảo trì mô hình – thiết bị trong tháng {monthLabel}
+                      </h4>
+                      {(displayMetrics.ky_thuat.maintenance_details?.length ?? 0) > 0 ? (
+                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                              <tr>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Ngày
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold">
+                                  Mô hình / Thiết bị
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Loại
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Người thực hiện
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold">Nội dung</th>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Tình trạng sau
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {displayMetrics.ky_thuat.maintenance_details?.map((log, i) => (
+                                <tr
+                                  key={`${log.ngay_thuc_hien}-${log.equipment_name}-${i}`}
+                                  className="hover:bg-slate-50/70"
+                                >
+                                  <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
+                                    {formatVnDate(log.ngay_thuc_hien)}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-900 font-medium">
+                                    {log.equipment_name}
+                                  </td>
+                                  <td className="px-3 py-2 whitespace-nowrap">
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-medium">
+                                      {log.loai}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                    {log.nguoi_thuc_hien || '—'}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-700">{log.noi_dung || '—'}</td>
+                                  <td className="px-3 py-2 whitespace-nowrap">
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                      {log.tinh_trang_sau || '—'}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500 italic">
+                          Không có lượt bảo trì mô hình – thiết bị nào phát sinh trong tháng{' '}
+                          {monthLabel}.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Bảng sự cố thiết bị phát sinh trong tháng (chỉ hiện khi có dữ liệu) */}
+                    {(displayMetrics.ky_thuat.incident_details?.length ?? 0) > 0 && (
+                      <div className="space-y-1.5">
+                        <h4 className="text-xs font-semibold text-red-800">
+                          Sự cố thiết bị phát sinh trong tháng (
+                          {displayMetrics.ky_thuat.incident_details?.length})
+                        </h4>
+                        <div className="overflow-x-auto rounded-lg border border-red-200 bg-white">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-red-50/70 text-red-900 border-b border-red-200">
+                              <tr>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Ngày báo
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold">
+                                  Mô hình / Thiết bị
+                                </th>
+                                <th className="px-3 py-2 text-left font-semibold">Mô tả sự cố</th>
+                                <th className="px-3 py-2 text-left font-semibold">Đánh giá</th>
+                                <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                  Trạng thái
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {displayMetrics.ky_thuat.incident_details?.map((inc, i) => (
+                                <tr
+                                  key={`${inc.ngay_bao}-${inc.equipment_name}-${i}`}
+                                  className="hover:bg-red-50/30"
+                                >
+                                  <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
+                                    {formatVnDate(inc.ngay_bao)}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-900 font-medium">
+                                    {inc.equipment_name}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-700">{inc.mo_ta || '—'}</td>
+                                  <td className="px-3 py-2 text-slate-600">
+                                    {inc.danh_gia || '—'}
+                                  </td>
+                                  <td className="px-3 py-2 whitespace-nowrap">
+                                    <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-medium">
+                                      {inc.trang_thai || '—'}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {includedSections.includes('nghien_cuu') && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-bold text-slate-900">
                         🔬 Chi tiết Khối Nghiên cứu Khoa học
@@ -1160,49 +1521,137 @@ export default function MonthlyAdminReportPanel() {
                         thực hiện: <strong>{displayMetrics.nghien_cuu.projects_in_progress}</strong>{' '}
                         · Nghiệm thu: <strong>{displayMetrics.nghien_cuu.projects_accepted}</strong>{' '}
                         · Công bố: <strong>{displayMetrics.nghien_cuu.projects_published}</strong>
+                        {typeof displayMetrics.nghien_cuu.eoffice_nckh_count === 'number' && (
+                          <>
+                            {' '}
+                            · E-Office NCKH:{' '}
+                            <strong>{displayMetrics.nghien_cuu.eoffice_nckh_count}</strong>
+                          </>
+                        )}
+                        {typeof displayMetrics.nghien_cuu.active_milestones_in_month === 'number' && (
+                          <>
+                            {' '}
+                            · Mốc trong tháng:{' '}
+                            <strong>{displayMetrics.nghien_cuu.active_milestones_in_month}</strong>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    {displayMetrics.nghien_cuu.projects_list.length > 0 ? (
-                      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                        <table className="min-w-full text-xs">
-                          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                            <tr>
-                              <th className="px-3 py-2 text-left font-semibold">Mã</th>
-                              <th className="px-3 py-2 text-left font-semibold">Tên đề tài</th>
-                              <th className="px-3 py-2 text-left font-semibold">Chủ nhiệm</th>
-                              <th className="px-3 py-2 text-left font-semibold">Lĩnh vực</th>
-                              <th className="px-3 py-2 text-left font-semibold">Trạng thái</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {displayMetrics.nghien_cuu.projects_list.map((p) => (
-                              <tr key={p.id} className="hover:bg-slate-50/70">
-                                <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
-                                  {p.id}
-                                </td>
-                                <td className="px-3 py-2 text-slate-900 font-medium">
-                                  {p.ten_de_tai}
-                                </td>
-                                <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
-                                  {p.chu_nhiem}
-                                </td>
-                                <td className="px-3 py-2 text-slate-600">{p.linh_vuc || '—'}</td>
-                                <td className="px-3 py-2 whitespace-nowrap">
-                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium text-[11px]">
-                                    {p.trang_thai}
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                    {/* Bảng các hoạt động NCKH phát sinh trong tháng */}
+                    {displayMetrics.nghien_cuu.activities_in_month && (
+                      <div className="space-y-1.5">
+                        <h4 className="text-xs font-semibold text-slate-700">
+                          Các hoạt động NCKH phát sinh trong tháng {monthLabel} (
+                          {displayMetrics.nghien_cuu.activities_in_month.length})
+                        </h4>
+                        {displayMetrics.nghien_cuu.activities_in_month.length > 0 ? (
+                          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                            <table className="min-w-full text-xs">
+                              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                <tr>
+                                  <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                    Ngày
+                                  </th>
+                                  <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                    Loại hoạt động
+                                  </th>
+                                  <th className="px-3 py-2 text-left font-semibold">
+                                    Nội dung / Tiêu đề
+                                  </th>
+                                  <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                    Phụ trách
+                                  </th>
+                                  <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                                    Trạng thái
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {displayMetrics.nghien_cuu.activities_in_month.map((act, i) => (
+                                  <tr
+                                    key={`${act.ngay}-${act.tieu_de}-${i}`}
+                                    className="hover:bg-slate-50/70"
+                                  >
+                                    <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
+                                      {formatVnDate(act.ngay)}
+                                    </td>
+                                    <td className="px-3 py-2 whitespace-nowrap">
+                                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-medium">
+                                        {act.loai}
+                                      </span>
+                                    </td>
+                                    <td className="px-3 py-2 text-slate-900 font-medium">
+                                      {act.tieu_de}
+                                    </td>
+                                    <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                      {act.nguoi_phu_trach || '—'}
+                                    </td>
+                                    <td className="px-3 py-2 whitespace-nowrap">
+                                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                        {act.trang_thai || '—'}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500 italic">
+                            Chưa ghi nhận hoạt động NCKH phát sinh mới trong tháng {monthLabel}.
+                          </p>
+                        )}
                       </div>
-                    ) : (
-                      <p className="text-xs text-slate-500 italic">
-                        Chưa có danh sách đề tài nghiên cứu nào được ghi nhận.
-                      </p>
                     )}
+
+                    {/* Bảng danh mục đề tài NCKH */}
+                    <div className="space-y-1.5">
+                      <h4 className="text-xs font-semibold text-slate-700">
+                        Danh mục đề tài NCKH tại CECICS (
+                        {displayMetrics.nghien_cuu.projects_list.length})
+                      </h4>
+                      {displayMetrics.nghien_cuu.projects_list.length > 0 ? (
+                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                          <table className="min-w-full text-xs">
+                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                              <tr>
+                                <th className="px-3 py-2 text-left font-semibold">Mã</th>
+                                <th className="px-3 py-2 text-left font-semibold">Tên đề tài</th>
+                                <th className="px-3 py-2 text-left font-semibold">Chủ nhiệm</th>
+                                <th className="px-3 py-2 text-left font-semibold">Lĩnh vực</th>
+                                <th className="px-3 py-2 text-left font-semibold">Trạng thái</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {displayMetrics.nghien_cuu.projects_list.map((p) => (
+                                <tr key={p.id} className="hover:bg-slate-50/70">
+                                  <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
+                                    {p.id}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-900 font-medium">
+                                    {p.ten_de_tai}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                    {p.chu_nhiem}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-600">{p.linh_vuc || '—'}</td>
+                                  <td className="px-3 py-2 whitespace-nowrap">
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium text-[11px]">
+                                      {p.trang_thai}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500 italic">
+                          Chưa có danh sách đề tài nghiên cứu nào được ghi nhận.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

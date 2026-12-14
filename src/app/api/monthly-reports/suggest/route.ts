@@ -101,13 +101,37 @@ export async function POST(req: Request) {
 
     const monthLabel = metrics.month_label || formatMonthKeyLabel(monthKey);
 
-    // Lọc chỉ gửi số liệu của các khối được chọn cho AI Local Tầng 1
+    // Lọc và cô đọng số liệu các khối được chọn cho AI Local Tầng 1 (bao gồm các chỉ số chi tiết mới)
     const scopedMetrics: Record<string, unknown> = {
       month_key: monthKey,
       month_label: monthLabel,
     };
     for (const sec of includedSections) {
-      scopedMetrics[sec] = metrics[sec];
+      if (sec === 'dao_tao' && metrics.dao_tao) {
+        const dt = metrics.dao_tao;
+        scopedMetrics.dao_tao = {
+          ...dt,
+          program_breakdown: (dt.program_breakdown || []).filter(
+            (p) => p.sessions > 0 || p.classes_count > 0 || p.hours > 0
+          ),
+          classes_in_month: (dt.classes_in_month || []).slice(0, 10),
+        };
+      } else if (sec === 'ky_thuat' && metrics.ky_thuat) {
+        const kt = metrics.ky_thuat;
+        scopedMetrics.ky_thuat = {
+          ...kt,
+          maintenance_details: (kt.maintenance_details || []).slice(0, 10),
+          incident_details: (kt.incident_details || []).slice(0, 10),
+        };
+      } else if (sec === 'nghien_cuu' && metrics.nghien_cuu) {
+        const nc = metrics.nghien_cuu;
+        scopedMetrics.nghien_cuu = {
+          ...nc,
+          activities_in_month: (nc.activities_in_month || []).slice(0, 12),
+        };
+      } else {
+        scopedMetrics[sec] = metrics[sec];
+      }
     }
 
     // Strict Invariant [P0-TIER1-ADVICE-REPORT-INVARIANT]: CHỈ gọi AI Local Tầng 1, tuyệt đối không gọi Cloud
