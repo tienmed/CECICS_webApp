@@ -19,5 +19,12 @@
 - **Production (`DATA_MODE=sheets`)**: lưu vào tab độc lập `EofficeProposals` trên Google Sheets qua Service Account (scope `https://www.googleapis.com/auth/spreadsheets`, cần quyền **Editor** trên bảng tính). Không nhồi dữ liệu E-Office vào `DatabaseSnapshot` chung để tránh làm chậm `getSnapshot()`.
 - Nếu ghi Google Sheets thất bại (ví dụ lỗi 403 do mới có quyền Viewer), bắt buộc ném lỗi rõ ràng — nghiêm cấm silent mock.
 
-## 4. Lưu ý kỹ thuật PowerShell & Git trên Windows
+## 4. Lưu ý kỹ thuật PowerShell, Git & Junction trên Windows
 - Khi chạy `git add` trong Windows PowerShell 5.1 với đường dẫn Next.js App Router chứa ngoặc tròn/vuông như `src/app/(app)/hanh-chinh/page.tsx` hay `src/app/api/eoffice/[id]/route.ts`, bắt buộc bọc dấu nháy đơn `'...'` để tránh PowerShell diễn giải thành biểu thức.
+- **Bảo toàn Junction `node_modules` & `.next` (chống lỗi dual React khi `next build`)**: Khi dự án dùng junction cách ly OneDrive (`node_modules` và `.next` trỏ về `C:\DevCache\CECICS_WebApp\...`), lệnh `npm install <pkg>` sẽ thay junction `node_modules` bằng thư mục thật, khiến `next build` bị dual React instance ở bước prerender (`workUnitAsyncStorage` / `useContext` null). Sau khi cài gói mới, bắt buộc chuyển `node_modules` về `C:\DevCache\CECICS_WebApp\node_modules` và tạo lại junction (`cmd /c mklink /J node_modules C:\DevCache\CECICS_WebApp\node_modules`).
+
+## 5. Báo cáo Tháng Tổng hợp Khối Hành chính (`/hanh-chinh?tab=bao-cao-thang`)
+- **Phân quyền & Tích hợp**: Dùng chung `canAccessAdminEoffice(user)` ngay trong `/hanh-chinh` (tab `Báo cáo tháng tổng hợp`).
+- **Tổng hợp 4 khối dữ liệu thật linh hoạt**: Cho phép tick chọn/bỏ từng khối (`hanh_chinh`, `dao_tao`, `ky_thuat`, `nghien_cuu`); tổng hợp 100% số liệu sống (`getSnapshot`, `readEofficeProposals`, `getStoredMeetingMinutes`, `getStoredMeetingTasks`, `getResearchProjects`).
+- **Lưu trữ Hybrid 2 lớp & Chốt sổ Snapshot**: Lưu độc lập tại `data/monthly_admin_reports.json` (Local) và tab `MonthlyAdminReports` trên Google Sheets (`DATA_MODE=sheets`), không phình `DatabaseSnapshot`. Khi `finalized`, khóa `metrics_snapshot` để đối chiếu về sau.
+- **Gợi ý nhận định AI Tầng 1 Local & Xuất Word NĐ 30**: Endpoint `/api/monthly-reports/suggest` chỉ gọi AI Local (`PNT_GEMMA_URL`, `0đ`) kèm fallback tức thì về `buildRuleBasedNarrative`; xuất `.docx` chuẩn NĐ 30/2020/NĐ-CP hỗ trợ 2 mẫu (`truong_bgh` và `giao_ban_noi_bo`).

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/AppProvider';
+import MonthlyAdminReportPanel from '@/components/MonthlyAdminReportPanel';
 import { Badge, KpiCard, PageHeader } from '@/components/ui';
 import { canAccessAdminEoffice } from '@/core/permissions';
 import {
@@ -119,6 +120,28 @@ function PdfSummaryBox({
 export default function HanhChinhEofficePage() {
   const { user } = useApp();
   const hasAccess = canAccessAdminEoffice(user);
+
+  const [activeTab, setActiveTab] = useState<'eoffice' | 'monthly_report'>('eoffice');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'bao-cao-thang') {
+      setActiveTab('monthly_report');
+    }
+  }, []);
+
+  const handleSwitchTab = useCallback((nextTab: 'eoffice' | 'monthly_report') => {
+    setActiveTab(nextTab);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (nextTab === 'monthly_report') {
+      url.searchParams.set('tab', 'bao-cao-thang');
+    } else {
+      url.searchParams.delete('tab');
+    }
+    window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+  }, []);
 
   const [proposals, setProposals] = useState<EofficeProposalThread[]>([]);
   const [availableTags, setAvailableTags] = useState<string[]>([...EOFFICE_STANDARD_TAGS]);
@@ -452,29 +475,87 @@ export default function HanhChinhEofficePage() {
       {/* Header trang */}
       <PageHeader
         title="Hành chính & Theo dõi Phiếu E-Office"
-        subtitle="Tự động đồng bộ lúc 07:00 hàng ngày cho các phiếu xuất phát từ 18 nhân sự cơ hữu CECICS"
+        subtitle={
+          activeTab === 'eoffice'
+            ? 'Tự động đồng bộ lúc 07:00 hàng ngày cho các phiếu xuất phát từ 18 nhân sự cơ hữu CECICS'
+            : 'Tổng hợp số liệu 4 khối nghiệp vụ, biên tập nhận định và xuất Báo cáo tháng chuẩn NĐ 30/2020/NĐ-CP'
+        }
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600">
-              Đồng bộ gần nhất:{' '}
-              <span className="font-semibold text-slate-800">
-                {formatVnDateTime(lastSyncedAt)}
-              </span>
+          activeTab === 'eoffice' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600">
+                Đồng bộ gần nhất:{' '}
+                <span className="font-semibold text-slate-800">
+                  {formatVnDateTime(lastSyncedAt)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchProposals(true)}
+                disabled={loading || refreshing}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 text-white text-xs sm:text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors"
+              >
+                <span>{refreshing ? '⏳' : '↻'}</span>
+                <span>{refreshing ? 'Đang tải...' : 'Làm mới'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void fetchProposals(true)}
-              disabled={loading || refreshing}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 text-white text-xs sm:text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors"
-            >
-              <span>{refreshing ? '⏳' : '↻'}</span>
-              <span>{refreshing ? 'Đang tải...' : 'Làm mới'}</span>
-            </button>
-          </div>
+          ) : undefined
         }
       />
 
-      {/* Thanh thống kê gọn */}
+      {/* Thanh chuyển Tab phân hệ Hành chính */}
+      <div
+        role="tablist"
+        aria-label="Chức năng phân hệ Hành chính"
+        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'eoffice'}
+          onClick={() => handleSwitchTab('eoffice')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            activeTab === 'eoffice'
+              ? 'bg-white text-teal-800 shadow-xs border border-slate-200/80'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span aria-hidden="true">📋</span>
+          <span>Theo dõi phiếu E-Office</span>
+          {!loading && stats.tracking > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[11px] ${
+                activeTab === 'eoffice'
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {stats.tracking}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'monthly_report'}
+          onClick={() => handleSwitchTab('monthly_report')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            activeTab === 'monthly_report'
+              ? 'bg-white text-teal-800 shadow-xs border border-slate-200/80'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span aria-hidden="true">📊</span>
+          <span>Báo cáo tháng tổng hợp</span>
+        </button>
+      </div>
+
+      {activeTab === 'monthly_report' ? (
+        <MonthlyAdminReportPanel />
+      ) : (
+        <>
+          {/* Thanh thống kê gọn */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[1, 2, 3].map((i) => (
@@ -1137,6 +1218,8 @@ export default function HanhChinhEofficePage() {
             )}
           </section>
         </div>
+      )}
+        </>
       )}
     </div>
   );
