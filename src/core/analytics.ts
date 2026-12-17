@@ -5,11 +5,10 @@ import {
   type UserRecord,
   parseSettings,
   ROLES,
-  UNITS,
 } from './types';
 import { parseRoomIds } from './conflict';
 import { activeSimSessions, resolveSessionRoom } from './sim-sessions';
-import { isCecicsInternalStaff } from './cecics-staff';
+import { isCecicsInternalStaff, isDedicatedTechnician } from './cecics-staff';
 import {
   countWorkingDays,
   diffDaysYmd,
@@ -602,10 +601,8 @@ export function computeDashboardMetrics(
     })
     .sort((a, b) => b.totalHours - a.totalHours);
 
-  // 4. Technician balance
-  const techs = db.Users.filter(
-    (u) => u.kich_hoat && (u.vai_tro.includes(ROLES.KY_THUAT) || u.don_vi === UNITS.KY_THUAT)
-  );
+  // 4. Technician balance (loại trừ tài khoản nhóm U-CECICS-ALL)
+  const techs = db.Users.filter(isDedicatedTechnician);
   const techCounts = new Map<string, number>();
   for (const t of techs) techCounts.set(t.user_id, 0);
   for (const sc of activeSims) {

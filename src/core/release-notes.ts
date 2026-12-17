@@ -14,11 +14,34 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.9.1';
+export const APP_VERSION = '0.9.2';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '17/12/2026',
+    title: 'Chuẩn hóa danh sách Kỹ thuật viên (KTV) cụ thể khi gán lịch mô phỏng',
+    summary:
+      'Loại bỏ tài khoản nhóm chung khỏi ô chọn KTV và luôn hiển thị danh sách nhân sự CECICS cá nhân cụ thể tại Lịch giảng, Lớp mô phỏng và biểu đồ cân bằng tải KTV.',
+    highlights: [
+      {
+        icon: '🔧',
+        title: 'Danh sách KTV cá nhân cụ thể có phân nhóm thông minh',
+        description:
+          'Loại bỏ tài khoản nhóm U-CECICS-ALL khỏi dropdown KTV; tự động nhóm KTV chuyên trách lên đầu và hiển thị danh sách nhân sự CECICS cụ thể ngay cả khi Google Sheets chưa gắn vai trò Kỹ thuật.',
+        href: '/lich-giang',
+      },
+      {
+        icon: '🧪',
+        title: 'Đồng bộ trải nghiệm gán KTV tại Lịch giảng & Lớp mô phỏng',
+        description:
+          'Áp dụng chung logic chọn KTV cho modal Gán Phòng & KTV, modal Thẩm định Kỹ thuật (cả KTV chung và KTV riêng từng buổi) và biểu đồ cân bằng tải KTV trên Tổng quan.',
+        href: '/lop-mo-phong',
+      },
+    ],
+  },
+  {
+    version: '0.9.1',
     releasedAt: '14/12/2026',
     title: 'Nâng cấp chiều sâu số liệu Báo cáo tháng tổng hợp',
     summary:

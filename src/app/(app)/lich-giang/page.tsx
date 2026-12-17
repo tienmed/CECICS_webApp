@@ -22,6 +22,7 @@ import {
   todayVnYmd,
 } from '@/core/time';
 import { parseRoomIds } from '@/core/conflict';
+import { getAssignableTechnicians } from '@/core/cecics-staff';
 import { getClassCalendarColor, getSessionCalendarColor } from '@/core/calendar-colors';
 import {
   activeSimSessions,
@@ -36,7 +37,6 @@ import {
   ROLES,
   SESSION_PROGRAMS,
   SESSION_TYPES,
-  UNITS,
   type SessionRecord,
   type SimClassRecord,
   type UserRecord,
@@ -147,10 +147,7 @@ export default function SchedulePage() {
   const userMap = useMemo(() => new Map(db.Users.map((u) => [u.user_id, u])), [db.Users]);
   const roomMap = useMemo(() => new Map(db.Rooms.map((r) => [r.room_id, r])), [db.Rooms]);
   const deptMap = useMemo(() => new Map(db.Departments.map((d) => [d.bo_mon_id, d])), [db.Departments]);
-  const technicians = useMemo(
-    () => db.Users.filter((u) => u.kich_hoat && (u.vai_tro.includes(ROLES.KY_THUAT) || u.don_vi === UNITS.KY_THUAT)),
-    [db.Users]
-  );
+  const technicianGroups = useMemo(() => getAssignableTechnicians(db.Users), [db.Users]);
 
   const lecturers = useMemo(() => {
     const list = db.Users.filter((u) => u.kich_hoat && (u.vai_tro.includes(ROLES.GIANG_VIEN) || u.user_id === 'U-CECICS-ALL'));
@@ -2109,12 +2106,49 @@ export default function SchedulePage() {
                 className={inputCls}
               >
                 <option value="">-- Chưa gán KTV --</option>
-                {technicians.map((ktv) => (
-                  <option key={ktv.user_id} value={ktv.user_id}>
-                    {ktv.ho_ten} {ktv.email ? `(${ktv.email})` : ''}
+                {assignSimKtv && !technicianGroups.all.some((u) => u.user_id === assignSimKtv) && (
+                  <option value={assignSimKtv}>
+                    {userMap.get(assignSimKtv)?.ho_ten || assignSimKtv} (đang gán)
                   </option>
-                ))}
+                )}
+                {technicianGroups.primary.length > 0 ? (
+                  <>
+                    <optgroup label="Kỹ thuật viên (KTV) chuyên trách">
+                      {technicianGroups.primary.map((ktv) => (
+                        <option key={ktv.user_id} value={ktv.user_id}>
+                          {ktv.ho_ten} {ktv.email ? `(${ktv.email})` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {technicianGroups.fallback.length > 0 && (
+                      <optgroup label="Nhân sự Trung tâm CECICS hỗ trợ">
+                        {technicianGroups.fallback.map((staff) => (
+                          <option key={staff.user_id} value={staff.user_id}>
+                            {staff.ho_ten} {staff.email ? `(${staff.email})` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </>
+                ) : (
+                  <optgroup label="Nhân sự Trung tâm CECICS">
+                    {technicianGroups.fallback.map((staff) => (
+                      <option key={staff.user_id} value={staff.user_id}>
+                        {staff.ho_ten} {staff.email ? `(${staff.email})` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
+              {technicianGroups.primary.length === 0 && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Đang hiển thị nhân sự CECICS cụ thể. Quản trị viên có thể gắn vai trò <strong>Kỹ thuật</strong> tại mục{' '}
+                  <a href="/quan-tri" className="text-teal-700 hover:underline">
+                    Quản trị
+                  </a>{' '}
+                  để đưa nhóm KTV chuyên trách lên đầu danh sách.
+                </p>
+              )}
             </div>
 
             {assignSimTarget.totalSessions > 1 && (

@@ -28,3 +28,6 @@ trigger: always_on
 8. **Kinh nghiệm `/speed` khi chạy Vitest & GAS build trên Windows**:
    - Chạy Vitest bằng `node ./node_modules/vitest/vitest.mjs run` trực tiếp qua `run_command` (tránh `npx.ps1` bị chặn ExecutionPolicy và tránh `run_checks` gây lỗi `undefined (reading 'config')` trên Vitest v5 worker).
    - Sau mọi thay đổi trong `src/core/`, luôn chạy `node apps-script/build.mjs` để đồng bộ `apps-script/dist/ALL_IN_ONE_CODE.js`.
+9. **Canonical Individual KTV Selector Seam (`src/core/cecics-staff.ts`)**:
+   - Mọi dropdown chọn KTV phụ trách (`/lich-giang`, `/lop-mo-phong`) và biểu đồ cân bằng tải KTV (`src/core/analytics.ts`) bắt buộc dùng `getAssignableTechnicians(db.Users)` / `isDedicatedTechnician(u)` từ `src/core/cecics-staff.ts` — tuyệt đối không lọc `db.Users` trực tiếp theo `ROLES.KY_THUAT` vì sẽ lọt tài khoản nhóm `U-CECICS-ALL` (`cecics@pnt.edu.vn`) và bị rỗng khi Google Sheets chưa gắn cờ `KY_THUAT` cho từng cá nhân.
+   - Luôn loại trừ `U-CECICS-ALL`, tài khoản ngừng kích hoạt (`kich_hoat=false`) và người ngoài (`la_nguoi_ngoai=true`); giữ fallback `<option>` `(đang gán)` khi bản ghi cũ có giá trị ngoài danh sách hiện tại.

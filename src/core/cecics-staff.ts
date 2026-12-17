@@ -1,7 +1,30 @@
+import { ROLES, UNITS, type UserRecord } from './types';
+
 /**
  * Danh sách 18 email CBNV chính thức của Trung tâm CECICS chuẩn hóa (chữ thường)
  * Tuân thủ quy tắc [P0-CECICS-OFFICIAL-STAFF-INVARIANT].
  */
+export const CECICS_OFFICIAL_STAFF_PRIMARY_EMAILS: readonly string[] = Object.freeze([
+  'nguyenngocphuongthu@pnt.edu.vn',
+  'bsquynhphuong@pnt.edu.vn',
+  'linhntm@pnt.edu.vn',
+  'bstien@pnt.edu.vn',
+  'bichctn@pnt.edu.vn',
+  'bsminhluan@pnt.edu.vn',
+  'thuyntt.ttmpls@pnt.edu.vn',
+  'chinhctk.ttmpls@pnt.edu.vn',
+  'vanpnt@pnt.edu.vn',
+  'quynhnn@pnt.edu.vn',
+  'trinhtt@pnt.edu.vn',
+  'taict@pnt.edu.vn',
+  'huu_nhan@pnt.edu.vn',
+  'trangntk@pnt.edu.vn',
+  'cuongnt.ttmpls@pnt.edu.vn',
+  'anhntl@pnt.edu.vn',
+  'phapmtt@pnt.edu.vn',
+  'thuttt@pnt.edu.vn',
+]);
+
 export const CECICS_OFFICIAL_STAFF_EMAILS: readonly string[] = Object.freeze([
   'nguyenngocphuongthu@pnt.edu.vn',
   'thunnp@pnt.edu.vn', // Alias của Trưởng Trung tâm
@@ -114,4 +137,73 @@ export function filterInternalRecipients(emails: string[]): {
   }
 
   return { validInternalEmails, blockedExternalEmails };
+}
+
+/**
+ * Tài khoản nhóm dùng chung (broadcast) — không phải cá nhân KTV/nhân sự cụ thể.
+ */
+export function isGroupAccount(user: Pick<UserRecord, 'user_id' | 'email'>): boolean {
+  return (
+    user.user_id === 'U-CECICS-ALL' ||
+    (user.email || '').trim().toLowerCase() === 'cecics@pnt.edu.vn'
+  );
+}
+
+/**
+ * Kiểm tra nhân sự cá nhân có vai trò / đơn vị Kỹ thuật viên (KTV) đang hoạt động.
+ */
+export function isDedicatedTechnician(
+  user: Pick<UserRecord, 'user_id' | 'email' | 'vai_tro' | 'don_vi' | 'kich_hoat' | 'la_nguoi_ngoai'>
+): boolean {
+  return (
+    Boolean(user.kich_hoat) &&
+    !user.la_nguoi_ngoai &&
+    !isGroupAccount(user) &&
+    (user.vai_tro.includes(ROLES.KY_THUAT) || user.don_vi === UNITS.KY_THUAT)
+  );
+}
+
+export interface AssignableTechnicianGroups {
+  primary: UserRecord[];
+  fallback: UserRecord[];
+  all: UserRecord[];
+}
+
+function isOperationalCecicsStaff(u: UserRecord): boolean {
+  return (
+    u.don_vi === UNITS.HANH_CHINH ||
+    u.don_vi === UNITS.DAO_TAO ||
+    u.don_vi === 'CECICS' ||
+    u.vai_tro.includes(ROLES.HANH_CHINH) ||
+    u.vai_tro.includes(ROLES.DAO_TAO)
+  );
+}
+
+/**
+ * Trả về danh sách KTV cá nhân có thể gán cho buổi/lớp mô phỏng:
+ * - Luôn loại bỏ tài khoản nhóm U-CECICS-ALL (cecics@pnt.edu.vn) và tài khoản ngừng kích hoạt.
+ * - `primary`: Các nhân sự cá nhân đã gắn vai trò KY_THUAT hoặc thuộc đơn vị KY_THUAT.
+ * - `fallback`: Nhân sự nội bộ CECICS còn lại (ưu tiên khối Hành chính/Vận hành lên trước),
+ *   giúp người dùng luôn chọn được KTV cụ thể ngay cả khi Google Sheets chưa gắn cờ KY_THUAT.
+ */
+export function getAssignableTechnicians(users: UserRecord[]): AssignableTechnicianGroups {
+  const activeIndividuals = users.filter((u) => u.kich_hoat && !u.la_nguoi_ngoai && !isGroupAccount(u));
+  const primary = activeIndividuals
+    .filter(isDedicatedTechnician)
+    .sort((a, b) => a.ho_ten.localeCompare(b.ho_ten, 'vi'));
+
+  const primaryIds = new Set(primary.map((u) => u.user_id));
+  const fallback = activeIndividuals
+    .filter((u) => !primaryIds.has(u.user_id) && !u.la_nguoi_ngoai && isCecicsInternalStaff(u.email))
+    .sort((a, b) => {
+      const opDiff = Number(isOperationalCecicsStaff(b)) - Number(isOperationalCecicsStaff(a));
+      if (opDiff !== 0) return opDiff;
+      return a.ho_ten.localeCompare(b.ho_ten, 'vi');
+    });
+
+  return {
+    primary,
+    fallback,
+    all: [...primary, ...fallback],
+  };
 }

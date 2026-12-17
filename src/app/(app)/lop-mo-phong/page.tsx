@@ -2,10 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import { findEquipmentConflicts, findRoomConflicts, parseRoomIds } from '@/core/conflict';
+import { getAssignableTechnicians } from '@/core/cecics-staff';
 import { suggestEquipmentAndConsumablesForLesson } from '@/core/equipment-dispatch';
 import { canPerform, canViewAllSimClasses, canViewSimClass } from '@/core/permissions';
 import { addDaysYmd, diffDaysYmd, formatVnDate, formatVnDateWithDay, todayVnYmd } from '@/core/time';
-import { parseSettings, ROLES, UNITS, type SimClassRecord } from '@/core/types';
+import { parseSettings, type SimClassRecord } from '@/core/types';
 import { useApp } from '@/components/AppProvider';
 import { Badge, Card, KpiCard, Modal, PageHeader } from '@/components/ui';
 import { parseModelItems, parseChecklistItems, type SimPdfModelItem } from '@/lib/sim-pdf';
@@ -137,10 +138,8 @@ export default function SimClassesPage() {
   const eqMap = useMemo(() => new Map(db.Equipment.map((e) => [e.equipment_id, e])), [db.Equipment]);
   const consumableMap = useMemo(() => new Map((db.Consumables || []).map((c) => [c.consumable_id, c])), [db.Consumables]);
 
-  const technicians = useMemo(
-    () => db.Users.filter((u) => u.kich_hoat && (u.vai_tro.includes(ROLES.KY_THUAT) || u.don_vi === UNITS.KY_THUAT)),
-    [db.Users]
-  );
+  const technicianGroups = useMemo(() => getAssignableTechnicians(db.Users), [db.Users]);
+  const technicians = technicianGroups.all;
 
   const daysAheadForm = diffDaysYmd(today, form.ngay);
   const isLateForm = daysAheadForm < settings.HAN_DANG_KY_MO_PHONG_NGAY;
@@ -1706,11 +1705,40 @@ export default function SimClassesPage() {
                   onChange={(e) => setTechForm({ ...techForm, ktv_phu_trach: e.target.value })}
                   className={inputCls}
                 >
-                  {technicians.map((t) => (
-                    <option key={t.user_id} value={t.user_id}>
-                      {t.ho_ten}
+                  <option value="">-- Chưa gán KTV --</option>
+                  {techForm.ktv_phu_trach && !technicians.some((t) => t.user_id === techForm.ktv_phu_trach) && (
+                    <option value={techForm.ktv_phu_trach}>
+                      {userMap.get(techForm.ktv_phu_trach)?.ho_ten || techForm.ktv_phu_trach} (đang gán)
                     </option>
-                  ))}
+                  )}
+                  {technicianGroups.primary.length > 0 ? (
+                    <>
+                      <optgroup label="Kỹ thuật viên (KTV) chuyên trách">
+                        {technicianGroups.primary.map((t) => (
+                          <option key={t.user_id} value={t.user_id}>
+                            {t.ho_ten} {t.email ? `(${t.email})` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {technicianGroups.fallback.length > 0 && (
+                        <optgroup label="Nhân sự Trung tâm CECICS hỗ trợ">
+                          {technicianGroups.fallback.map((t) => (
+                            <option key={t.user_id} value={t.user_id}>
+                              {t.ho_ten} {t.email ? `(${t.email})` : ''}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </>
+                  ) : (
+                    <optgroup label="Nhân sự Trung tâm CECICS">
+                      {technicianGroups.fallback.map((t) => (
+                        <option key={t.user_id} value={t.user_id}>
+                          {t.ho_ten} {t.email ? `(${t.email})` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
             </div>
@@ -2018,11 +2046,42 @@ export default function SimClassesPage() {
                               className="w-full text-xs border border-slate-200 rounded px-1.5 py-1"
                             >
                               <option value="">-- Dùng KTV chung của khóa --</option>
-                              {technicians.map((t) => (
-                                <option key={t.user_id} value={t.user_id}>
-                                  {t.ho_ten}
-                                </option>
-                              ))}
+                              {techOverrides[s.buoi_so]?.ktv_phu_trach &&
+                                !technicians.some((t) => t.user_id === techOverrides[s.buoi_so]?.ktv_phu_trach) && (
+                                  <option value={techOverrides[s.buoi_so]?.ktv_phu_trach}>
+                                    {userMap.get(techOverrides[s.buoi_so]?.ktv_phu_trach || '')?.ho_ten ||
+                                      techOverrides[s.buoi_so]?.ktv_phu_trach}{' '}
+                                    (đang gán)
+                                  </option>
+                                )}
+                              {technicianGroups.primary.length > 0 ? (
+                                <>
+                                  <optgroup label="Kỹ thuật viên (KTV) chuyên trách">
+                                    {technicianGroups.primary.map((t) => (
+                                      <option key={t.user_id} value={t.user_id}>
+                                        {t.ho_ten}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                  {technicianGroups.fallback.length > 0 && (
+                                    <optgroup label="Nhân sự CECICS hỗ trợ">
+                                      {technicianGroups.fallback.map((t) => (
+                                        <option key={t.user_id} value={t.user_id}>
+                                          {t.ho_ten}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                </>
+                              ) : (
+                                <optgroup label="Nhân sự Trung tâm CECICS">
+                                  {technicianGroups.fallback.map((t) => (
+                                    <option key={t.user_id} value={t.user_id}>
+                                      {t.ho_ten}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
                             </select>
                           </div>
                         </div>
