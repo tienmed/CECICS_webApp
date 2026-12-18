@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.13] - 18/12/2026, 18:42:00 (GMT+7)
+
+### Added & Improved
+- **Hiển thị toàn bộ danh sách Văn bản đi đã tạo trên E-Office (`/app/outgoing-document`) & phân nhóm tiện tra cứu ngay tại `/hanh-chinh?tab=van-ban-di`** (`src/lib/eoffice-browser-client.ts`, `src/components/EofficeOutboxPanel.tsx`):
+  - Bổ sung `eoBrowserFetchOutgoingDocuments` gọi trực tiếp `POST https://eofficeapi.pnt.edu.vn/api/v1/VanBanDis/Page` lấy danh sách văn bản đi thật (kèm số ký hiệu, ngày ký `dd/mm/yyyy`, trích yếu, sổ văn bản, loại văn bản, người ký, đơn vị soạn, nơi nhận, tệp đính kèm và trạng thái Bản Nháp / Đã lưu hành).
+  - Bổ sung thanh **Phân nhóm văn bản tiện tra cứu** theo 4 tiêu chí (`📘 Sổ văn bản`, `📑 Loại văn bản`, `🏷️ Trạng thái`, `📅 Tháng ký`) có thu gọn/mở rộng từng nhóm, bộ chọn **Năm** (`2026`, `2025`, `Tất cả`), lọc nhanh **Nháp / Đã lưu hành** và ô tìm kiếm tức thì.
+  - Hỗ trợ bấm **`📢 Lưu hành`** trực tiếp trên mọi bản Nháp (kể cả phiếu đã tạo trước đó trên E-Office).
+- **Kiểm thử & Xác minh**: Vitest (`17/17 PASS`), `tsc --noEmit` (0 lỗi), Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.12] - 18/12/2026, 18:33:00 (GMT+7)
 
 ### Fixed

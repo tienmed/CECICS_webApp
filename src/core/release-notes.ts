@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.12';
+export const APP_VERSION = '0.11.13';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Đồng bộ toàn bộ Văn bản đi đã tạo trên E-Office & phân nhóm tra cứu tại /hanh-chinh',
+    summary:
+      'Tải trực tiếp toàn bộ văn bản đi từ E-Office (outgoing-document) ngay tại /hanh-chinh?tab=van-ban-di, hỗ trợ phân nhóm theo Sổ văn bản, Loại văn bản, Trạng thái, Tháng ký, lọc nhanh theo năm/từ khóa và kích hoạt Lưu hành trực tiếp trên mọi bản Nháp.',
+    highlights: [
+      {
+        icon: '🗂️',
+        title: 'Phân nhóm văn bản đi E-Office theo 4 tiêu chí tiện tra cứu',
+        description:
+          'Chuyển đổi nhanh giữa phân nhóm theo Sổ văn bản, Loại văn bản, Trạng thái (Nháp / Đã lưu hành) và Tháng ký kèm thu gọn/mở rộng từng nhóm và tìm kiếm tức thì.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.12',
     releasedAt: '18/12/2026',
     title: 'Bổ sung header apiKey chuẩn E-Office PNT — hoàn thiện đăng nhập Google EO & đẩy thẳng 1-click',
     summary:

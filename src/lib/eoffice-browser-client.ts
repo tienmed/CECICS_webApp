@@ -82,6 +82,151 @@ export interface EoBrowserDraftResult {
   rawMessage: string;
 }
 
+export interface EoOutgoingDocument {
+  id: string;
+  soKyHieu: string;
+  trichYeu: string;
+  ngayKy: string; // ISO
+  soVanBanId: string;
+  tenSoVanBan: string;
+  loaiVanBanId: string;
+  tenLoaiVanBan: string;
+  nguoiKy: string;
+  donViSoan: string;
+  noiNhan: string;
+  ghiChu: string;
+  isPublished: boolean;
+  files: { id: string; fileName: string }[];
+  detailUrl: string;
+  createdAt: string;
+}
+
+export async function eoBrowserFetchOutgoingDocuments(
+  token: string,
+  options: {
+    year?: number | null;
+    page?: number;
+    pageSize?: number;
+    catalogs?: EoCatalogs | null;
+  } = {}
+): Promise<
+  | { ok: true; documents: EoOutgoingDocument[]; totalCount: number }
+  | { ok: false; expired?: boolean; error: string }
+> {
+  const { status, json } = await postEoJson(
+    'VanBanDis/Page',
+    {
+      page: options.page ?? 1,
+      pageSize: options.pageSize ?? 100,
+      getFileUpload: true,
+      getCongViec: true,
+      nam: options.year ?? null,
+      soVanBanId: null,
+      nguoiKy: null,
+      soKyHieu: null,
+      noiNhan: null,
+      loaiVanBanId: null,
+      NhanVanBan: null,
+      trichYeu: null,
+      phongBanId: null,
+      giaoViec: null,
+      luuTru: null,
+      phatHanh: null,
+      dongBo: null,
+      getSoTong: true,
+      getSoVanThuDonVi: true,
+      getSoTruong: false,
+      getSoNhanVienDonVi: true,
+      fromNgayKy: null,
+      toNgayKy: null,
+    },
+    token
+  );
+
+  if (status === 401 || status === 403) {
+    saveStoredEoToken('');
+    return {
+      ok: false,
+      expired: true,
+      error: 'Phiên đăng nhập E-Office đã hết hạn. Vui lòng kích hoạt lại bằng Google.',
+    };
+  }
+  if (status !== 200) {
+    return {
+      ok: false,
+      error: extractError(json, `Không thể tải danh sách văn bản đi từ E-Office (HTTP ${status}).`),
+    };
+  }
+
+  const bookMap = new Map<string, string>();
+  for (const b of options.catalogs?.books || []) bookMap.set(b.id, b.name);
+  const typeMap = new Map<string, string>();
+  for (const t of options.catalogs?.docTypes || []) typeMap.set(t.id, t.name);
+
+  const obj = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
+  const rows = extractArray(json);
+  const pageInfo = (obj.PageInfo && typeof obj.PageInfo === 'object'
+    ? obj.PageInfo
+    : {}) as Record<string, unknown>;
+  const totalCount = Number(pageInfo.TotalRecordCount ?? pageInfo.totalRecordCount ?? rows.length) || rows.length;
+
+  const documents: EoOutgoingDocument[] = rows
+    .map((r) => {
+      const id = String(r.Id ?? r.id ?? '').trim();
+      if (!id) return null;
+      const soVanBanId = String(r.SoVanBanId ?? r.soVanBanId ?? '').trim();
+      const loaiVanBanId = String(r.LoaiVanBanId ?? r.loaiVanBanId ?? '').trim();
+      const tenSoVanBan =
+        String(r.TenSoVanBan ?? r.TenSo ?? '').trim() ||
+        bookMap.get(soVanBanId) ||
+        'Sổ văn bản khác';
+      const tenLoaiVanBan =
+        String(r.TenLoaiVanBan ?? r.TenLoaiVB ?? '').trim() ||
+        typeMap.get(loaiVanBanId) ||
+        'Loại văn bản khác';
+
+      const rawFiles = Array.isArray(r.UploadFileVanBans)
+        ? (r.UploadFileVanBans as Record<string, unknown>[])
+        : [];
+      const files = rawFiles
+        .map((f) => ({
+          id: String(f.Id ?? f.FileUploadId ?? f.id ?? ''),
+          fileName: String(f.FileName ?? f.fileName ?? f.TenFile ?? '').trim(),
+        }))
+        .filter((f) => f.fileName);
+
+      const congViecId = String(r.CongViecId ?? r.congViecId ?? '').trim();
+      const isPublished =
+        r.IsPhatHanh === true ||
+        r.isPhatHanh === true ||
+        r.DaPhatHanh === true ||
+        Number(r.TrangThai ?? 0) === 2 ||
+        Boolean(congViecId);
+
+      return {
+        id,
+        soKyHieu: String(r.SoKyHieu ?? r.soKyHieu ?? '').trim(),
+        trichYeu: String(r.TrichYeu ?? r.trichYeu ?? '(Chưa có trích yếu)').trim(),
+        ngayKy: String(r.NgayKy ?? r.ngayKy ?? '').trim(),
+        soVanBanId,
+        tenSoVanBan,
+        loaiVanBanId,
+        tenLoaiVanBan,
+        nguoiKy: String(r.NguoiKy ?? r.nguoiKy ?? '').trim(),
+        donViSoan: String(r.DonViSoan ?? r.TenDonVi ?? '').trim(),
+        noiNhan: String(r.NoiNhan ?? r.noiNhan ?? '').trim(),
+        ghiChu: String(r.GhiChu ?? r.ghiChu ?? '').trim(),
+        isPublished,
+        files,
+        detailUrl: `${EO_WEB_BASE}/app/outgoing-composed-document?type=edit&vbId=${encodeURIComponent(id)}`,
+        createdAt: String(r.CreatedDate ?? r.NgayTao ?? r.NgayKy ?? '').trim(),
+      };
+    })
+    .filter((d): d is EoOutgoingDocument => d !== null);
+
+  return { ok: true, documents, totalCount };
+}
+
 export function readStoredEoToken(): string {
   if (typeof window === 'undefined') return '';
   try {
