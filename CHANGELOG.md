@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.10.2] - 18/12/2026, 16:36:00 (GMT+7)
+
+### Checked & Audited
+- **Rà soát chức năng tạo phiếu trình & đồng bộ E-Office** (`src/app/(app)/hanh-chinh/page.tsx`, `src/app/api/eoffice/**`, `src/lib/eoffice-storage.ts`, `src/lib/sim-pdf.ts`, `scripts/eoffice_daily_report.py`):
+  - Xác nhận hệ thống hiện mới hỗ trợ đồng bộ 1 chiều **E-Office → App** (crawler 07:00 sáng + `POST /api/eoffice/ingest`) và xuất biểu mẫu HTML/PDF/DOCX để nộp thủ công; **chưa có** chức năng tạo phiếu trình trực tiếp trên app và đẩy ngược (push) lên E-Office.
+  - Phát hiện `.env.local` trên máy hiện tại đang thiếu `CECICS_APP_URL` và `EOFFICE_INGEST_SECRET` (làm crawler chỉ ghi được `data/eoffice_proposals.json` local, chưa đẩy lên Production) cùng một số tệp `.conflict1`/`.conflict2` do đồng bộ OneDrive.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-proposals.test.ts`, `tests/release-notes.test.ts`) PASS 100%, Pytest (`tests/test_eoffice_daily_report.py`) PASS 12/12.
+
 ## [v0.10.1] - 18/12/2026, 16:18:00 (GMT+7)
 
 ### Fixed

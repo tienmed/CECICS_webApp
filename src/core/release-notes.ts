@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.10.1';
+export const APP_VERSION = '0.10.2';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Kiểm tra luồng phiếu trình & đồng bộ E-Office',
+    summary:
+      'Rà soát toàn diện mã nguồn, API, biến môi trường và kiểm thử tự động cho phân hệ Hành chính & E-Office; xác nhận hiện trạng đồng bộ 1 chiều E-Office → App và các hạng mục cần bổ sung nếu triển khai tạo phiếu trình đẩy ngược lên E-Office.',
+    highlights: [
+      {
+        icon: '🔍',
+        title: 'Xác minh luồng E-Office hiện hành (22/22 test PASS)',
+        description:
+          'Kiểm tra hoàn chỉnh Vitest (10/10) và Pytest (12/12) cho crawler 07:00, API ingest và giao diện /hanh-chinh; phát hiện thiếu biến môi trường đồng bộ Production trên máy local và các tệp xung đột OneDrive cần dọn.',
+        href: '/hanh-chinh',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.10.1',
     releasedAt: '18/12/2026',
     title: 'Hoàn thiện chọn nhiều thành viên tham dự (Attendees) & lưu bền vững trên Google Sheets',
     summary:
