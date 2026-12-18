@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.1] - 18/12/2026, 16:52:00 (GMT+7)
+
+### Synced & Verified
+- **Quét email E-Office 7 ngày gần nhất & đồng bộ lên App theo dõi (`/hanh-chinh`)**:
+  - Kết nối Gmail IMAP (readonly) tài khoản công vụ `cecics@pnt.edu.vn` (`[Gmail]/Tất cả thư`), tìm thấy **24 email `[E-OFFICE]`** trong 7 ngày gần nhất (`14/12/2026 – 18/12/2026`), gom nhóm thành **19 luồng văn bản/phiếu trình độc lập** kèm đầy đủ số ký hiệu và đường dẫn `https://e-office.pnt.edu.vn/app/view-document?xuLyId=...`.
+  - Truy ngược chéo 219 email trong 14 ngày gần nhất tại hòm thư `cecics@pnt.edu.vn`, ghép thành công **31 email trao đổi chi tiết từ các phòng ban & CECICS** (kèm nội dung tóm tắt và tệp đính kèm) vào **12/19 luồng văn bản**.
+  - Đồng bộ thành công qua `mergeAndSaveEofficeProposals` lên cả **Google Sheets Production (tab `EofficeProposals`: 4 → 23 phiếu, xác minh đọc ngược `19/19` phiếu mới)** và `data/eoffice_proposals.json` local.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-proposals.test.ts`, `tests/release-notes.test.ts`) PASS 100%, read-back Google Sheets PASS `23/23`.
+
 ## [v0.11.0] - 18/12/2026, 16:42:00 (GMT+7)
 
 ### Added & Improved

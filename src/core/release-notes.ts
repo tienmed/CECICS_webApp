@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.0';
+export const APP_VERSION = '0.11.1';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Đồng bộ & truy ngược 19 văn bản/phiếu trình E-Office 7 ngày gần nhất từ email vào /hanh-chinh',
+    summary:
+      'Quét hòm thư cecics@pnt.edu.vn trong 7 ngày gần nhất (14/12 – 18/12/2026), trích xuất 24 email thông báo E-Office thành 19 luồng văn bản độc lập, truy ngược chéo 31 email trao đổi liên quan từ các phòng ban và đồng bộ thành công lên tab EofficeProposals trên Google Sheets Production.',
+    highlights: [
+      {
+        icon: '📬',
+        title: 'Bổ sung 19 văn bản/phiếu trình E-Office kèm mốc email truy ngược',
+        description:
+          'Bao gồm Phiếu trình ký hợp đồng khoán Người bệnh chuẩn năm 2027, Đề xuất làm việc Chủ nhật 20/12/2026, Hội thảo giáo dục liên ngành mô phỏng (VinUni) và 16 văn bản/thông báo quan trọng từ Trường & các phòng ban (tổng 23 phiếu đang theo dõi trên Google Sheets).',
+        href: '/hanh-chinh',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.0',
     releasedAt: '18/12/2026',
     title: 'Đăng ký nhiều phòng OSCE & gắn nội dung riêng từng phòng (Kịch bản, BNC, Thiết bị)',
     summary:
