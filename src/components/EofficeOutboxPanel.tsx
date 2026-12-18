@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import type { EofficeOutboxItem } from '@/core/eoffice-types';
-import type { EoCatalogs, EoSessionUser } from '@/lib/eoffice-api-client';
+import type { EoCatalogs, EoRecipientOption, EoSessionUser } from '@/lib/eoffice-api-client';
 
 const EO_OUTGOING_URL = 'https://e-office.pnt.edu.vn/app/outgoing-composed-document';
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
@@ -88,6 +88,17 @@ export default function EofficeOutboxPanel({
     detailUrl?: string;
   } | null>(null);
 
+  // Modal Lưu hành (Phát hành) trực tiếp tại App
+  const [publishTarget, setPublishTarget] = useState<EofficeOutboxItem | null>(null);
+  const [eoRecipients, setEoRecipients] = useState<EoRecipientOption[]>([]);
+  const [loadingRecipients, setLoadingRecipients] = useState(false);
+  const [recipientQuery, setRecipientQuery] = useState('');
+  const [selectedRecipientKeys, setSelectedRecipientKeys] = useState<string[]>([]);
+  const [publishRole, setPublishRole] = useState<1 | 2 | 3>(1);
+  const [publishMessage, setPublishMessage] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
   useEffect(() => {
     setSignDate(getTodayVnDate());
   }, []);
@@ -149,7 +160,7 @@ export default function EofficeOutboxPanel({
     setLoadingList(true);
     setListError(null);
     try {
-      const res = await fetch('/api/eoffice/outbox?status=draft_saved_on_eo', {
+      const res = await fetch('/api/eoffice/outbox', {
         cache: 'no-store',
       });
       const data = (await res.json()) as {
@@ -161,7 +172,9 @@ export default function EofficeOutboxPanel({
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `Không thể tải danh sách văn bản (HTTP ${res.status})`);
       }
-      const synced = (data.items || []).filter((i) => i.status === 'draft_saved_on_eo');
+      const synced = (data.items || []).filter(
+        (i) => i.status === 'draft_saved_on_eo' || i.status === 'published_on_eo'
+      );
       setItems(synced);
       setStorageMode(data.storageMode ?? null);
       onPendingCountChange?.(0);
@@ -171,6 +184,108 @@ export default function EofficeOutboxPanel({
       setLoadingList(false);
     }
   }, [onPendingCountChange]);
+
+  const openPublishModal = async (item: EofficeOutboxItem) => {
+    setPublishTarget(item);
+    setPublishError(null);
+    setRecipientQuery('');
+    setSelectedRecipientKeys([]);
+    setPublishRole(1);
+    setPublishMessage('');
+
+    if (!eoConnected) {
+      setPublishError('Vui lòng đăng nhập phiên E-Office ở khung phía trên trước khi lưu hành.');
+      return;
+    }
+
+    if (eoRecipients.length > 0) return;
+    setLoadingRecipients(true);
+    try {
+      const res = await fetch('/api/eoffice/publish', { cache: 'no-store' });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        recipients?: EoRecipientOption[];
+        error?: string;
+      };
+      if (res.status === 401 && data.code === 'EO_SESSION_REQUIRED') {
+        setEoConnected(false);
+        setEoUser(null);
+        setPublishError(data.error || 'Phiên E-Office đã hết hạn. Vui lòng đăng nhập lại.');
+        return;
+      }
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Không thể tải danh sách người nhận (HTTP ${res.status})`);
+      }
+      setEoRecipients(data.recipients || []);
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : 'Lỗi tải danh sách người nhận.');
+    } finally {
+      setLoadingRecipients(false);
+    }
+  };
+
+  const handleConfirmPublish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!publishTarget || !publishTarget.eo_response_id) return;
+    setPublishError(null);
+
+    if (selectedRecipientKeys.length === 0) {
+      setPublishError('Vui lòng chọn ít nhất 1 đơn vị hoặc cá nhân nhận lưu hành.');
+      return;
+    }
+
+    const chosenRecipients = eoRecipients
+      .filter((r) => selectedRecipientKeys.includes(r.key))
+      .map((r) => ({
+        nguoiDungId: r.nguoiDungId,
+        tenNguoiDung: r.tenNguoiDung,
+        donViId: r.donViId,
+        tenDonVi: r.tenDonVi,
+        loaiXuLy: publishRole,
+      }));
+
+    setPublishing(true);
+    try {
+      const res = await fetch('/api/eoffice/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          outbox_id: publishTarget.outbox_id,
+          vb_id: publishTarget.eo_response_id,
+          noi_dung: publishMessage.trim() || undefined,
+          recipients: chosenRecipients,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        message?: string;
+        error?: string;
+      };
+      if (res.status === 401 && data.code === 'EO_SESSION_REQUIRED') {
+        setEoConnected(false);
+        setEoUser(null);
+        setPublishError(data.error || 'Phiên E-Office đã hết hạn. Vui lòng đăng nhập lại.');
+        return;
+      }
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Lưu hành thất bại (HTTP ${res.status})`);
+      }
+
+      setPublishTarget(null);
+      setFeedback({
+        type: 'success',
+        text: data.message || 'Đã lưu hành (phát hành) văn bản thành công trên E-Office!',
+        detailUrl: publishTarget.eo_detail_url,
+      });
+      await fetchSyncedDocs();
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : 'Không thể lưu hành văn bản.');
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   useEffect(() => {
     void checkEoSession();
@@ -714,9 +829,15 @@ export default function EofficeOutboxPanel({
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-50 text-emerald-800 border-emerald-200">
-                      ✅ Đã có trên E-Office (Nháp)
-                    </span>
+                    {item.status === 'published_on_eo' ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-indigo-50 text-indigo-800 border-indigo-200">
+                        📢 Đã lưu hành (Phát hành) trên EO
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-50 text-emerald-800 border-emerald-200">
+                        ✅ Đã có trên E-Office (Nháp)
+                      </span>
+                    )}
                     {item.eo_doc_number && (
                       <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
                         Số EO: {item.eo_doc_number}
@@ -742,7 +863,17 @@ export default function EofficeOutboxPanel({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {item.status === 'draft_saved_on_eo' && item.eo_response_id && (
+                    <button
+                      type="button"
+                      onClick={() => void openPublishModal(item)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                    >
+                      <span>📢</span>
+                      <span>Lưu hành</span>
+                    </button>
+                  )}
                   {item.eo_detail_url && (
                     <a
                       href={item.eo_detail_url}
@@ -751,7 +882,7 @@ export default function EofficeOutboxPanel({
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
                     >
                       <span>🔗</span>
-                      <span>Mở Nháp trên EO</span>
+                      <span>{item.status === 'published_on_eo' ? 'Xem trên EO' : 'Mở Nháp trên EO'}</span>
                     </a>
                   )}
                 </div>
@@ -760,6 +891,170 @@ export default function EofficeOutboxPanel({
           </div>
         )}
       </div>
+
+      {/* Modal Lưu hành (Phát hành) văn bản đi ngay tại App */}
+      {publishTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmPublish}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  📢 Kích hoạt Lưu hành (Phát hành) trên E-Office
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
+                  {publishTarget.eo_doc_number ? `Số ${publishTarget.eo_doc_number} · ` : ''}
+                  {publishTarget.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPublishTarget(null)}
+                className="text-slate-400 hover:text-slate-700 px-1.5 py-0.5 text-sm font-bold"
+                aria-label="Đóng"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              {publishError && (
+                <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
+                  ⚠️ {publishError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Vai trò nhận trên E-Office
+                  </label>
+                  <select
+                    value={publishRole}
+                    onChange={(e) => setPublishRole(Number(e.target.value) as 1 | 2 | 3)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white outline-none focus:border-indigo-500"
+                  >
+                    <option value={1}>Thông báo / Lưu hành (để biết)</option>
+                    <option value={2}>Chủ trì xử lý</option>
+                    <option value={3}>Phối hợp xử lý</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tìm kiếm đơn vị / cá nhân nhận
+                  </label>
+                  <input
+                    type="text"
+                    value={recipientQuery}
+                    onChange={(e) => setRecipientQuery(e.target.value)}
+                    placeholder="Gõ tên phòng ban hoặc cán bộ..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Chọn người / đơn vị nhận lưu hành ({selectedRecipientKeys.length} đã chọn)
+                  </span>
+                  {selectedRecipientKeys.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRecipientKeys([])}
+                      className="text-xs text-slate-500 hover:text-red-600"
+                    >
+                      Bỏ chọn tất cả
+                    </button>
+                  )}
+                </div>
+
+                {loadingRecipients ? (
+                  <div className="rounded-lg border border-slate-200 p-4 text-center text-xs text-slate-500">
+                    ⏳ Đang tải danh sách đơn vị & cán bộ từ E-Office...
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-slate-200 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                    {eoRecipients
+                      .filter((r) =>
+                        !recipientQuery.trim()
+                          ? true
+                          : r.label.toLowerCase().includes(recipientQuery.trim().toLowerCase())
+                      )
+                      .slice(0, 80)
+                      .map((r) => {
+                        const checked = selectedRecipientKeys.includes(r.key);
+                        return (
+                          <label
+                            key={r.key}
+                            className="flex items-center gap-2.5 px-3 py-2 text-xs text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setSelectedRecipientKeys((prev) =>
+                                  prev.includes(r.key)
+                                    ? prev.filter((k) => k !== r.key)
+                                    : [...prev, r.key]
+                                );
+                              }}
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span className="truncate">{r.label}</span>
+                          </label>
+                        );
+                      })}
+                    {!loadingRecipients && eoRecipients.length === 0 && (
+                      <div className="p-4 text-center text-xs text-slate-500">
+                        Chưa có danh sách người nhận (hãy kiểm tra kết nối phiên E-Office).
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Thông điệp lưu hành / phát hành (tùy chọn)
+                </label>
+                <textarea
+                  rows={2}
+                  value={publishMessage}
+                  onChange={(e) => setPublishMessage(e.target.value)}
+                  placeholder="VD: Kính gửi các đơn vị/cán bộ thực hiện theo nội dung văn bản..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPublishTarget(null)}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={publishing || selectedRecipientKeys.length === 0 || !eoConnected}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <span>{publishing ? '⏳' : '📢'}</span>
+                <span>
+                  {publishing
+                    ? 'Đang kích hoạt lưu hành...'
+                    : `Xác nhận Lưu hành (${selectedRecipientKeys.length} nhận)`}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

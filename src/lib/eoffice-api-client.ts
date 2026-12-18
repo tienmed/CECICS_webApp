@@ -357,3 +357,155 @@ export async function eoInsertOutgoingDraft(
     },
   };
 }
+
+export interface EoRecipientOption {
+  key: string;
+  nguoiDungId?: string;
+  tenNguoiDung?: string;
+  donViId: string;
+  tenDonVi: string;
+  label: string;
+}
+
+export interface EoPublishRecipientInput {
+  nguoiDungId?: string;
+  tenNguoiDung?: string;
+  donViId: string;
+  tenDonVi: string;
+  /** 1 = Thông báo / Lưu hành, 2 = Chủ trì, 3 = Phối hợp */
+  loaiXuLy: 1 | 2 | 3;
+}
+
+export interface EoPublishInput {
+  vbId: string;
+  donViNguoiTaoViecId?: string;
+  donViNguoiTaoViec?: string;
+  noiDung?: string;
+  recipients: EoPublishRecipientInput[];
+}
+
+export async function eoFetchRecipients(
+  token: string
+): Promise<{ ok: true; recipients: EoRecipientOption[] } | { ok: false; status: number; error: string }> {
+  const { status, json } = await postEoJson('DonVis/GetDepartmentAndUser', {}, token);
+  if (status === 401 || status === 403) {
+    return {
+      ok: false,
+      status,
+      error: 'Phiên đăng nhập E-Office đã hết hạn. Vui lòng đăng nhập lại E-Office.',
+    };
+  }
+  if (status !== 200) {
+    return {
+      ok: false,
+      status,
+      error: extractErrorMessage(json, `Không thể tải danh sách người nhận từ E-Office (HTTP ${status}).`),
+    };
+  }
+
+  const rows = extractArrayItems(json);
+  const seen = new Set<string>();
+  const out: EoRecipientOption[] = [];
+
+  for (const r of rows) {
+    const donViId = String(r.DonViId ?? r.donViId ?? r.Id ?? '').trim();
+    const tenDonVi = String(r.TenDonVi ?? r.tenDonVi ?? r.Ten ?? '').trim();
+    const nguoiDungId = String(r.NguoiDungId ?? r.nguoiDungId ?? '').trim() || undefined;
+    const tenNguoiDung = String(r.TenNguoiDung ?? r.tenNguoiDung ?? r.FullName ?? '').trim() || undefined;
+    if (!donViId && !nguoiDungId) continue;
+
+    const key = `${nguoiDungId || 'DV'}:${donViId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const label = tenNguoiDung
+      ? tenDonVi
+        ? `${tenNguoiDung} — ${tenDonVi}`
+        : tenNguoiDung
+      : tenDonVi || donViId;
+
+    out.push({
+      key,
+      nguoiDungId,
+      tenNguoiDung,
+      donViId,
+      tenDonVi,
+      label,
+    });
+  }
+
+  return { ok: true, recipients: out };
+}
+
+export async function eoPublishOutgoingDocument(
+  token: string,
+  input: EoPublishInput
+): Promise<{ ok: true; message: string } | { ok: false; status: number; error: string }> {
+  if (!input.vbId.trim()) {
+    return { ok: false, status: 400, error: 'Thiếu mã văn bản (vbId) trên E-Office.' };
+  }
+  if (!input.recipients || input.recipients.length === 0) {
+    return { ok: false, status: 400, error: 'Cần chọn ít nhất 1 đơn vị hoặc cá nhân nhận lưu hành.' };
+  }
+
+  const form = new FormData();
+  form.append('vanBanDiId', input.vbId.trim());
+  form.append('isPhatHanh', 'true');
+  if (input.donViNguoiTaoViecId?.trim()) {
+    form.append('donViNguoiTaoViecId', input.donViNguoiTaoViecId.trim());
+  }
+  if (input.donViNguoiTaoViec?.trim()) {
+    form.append('donViNguoiTaoViec', input.donViNguoiTaoViec.trim());
+  }
+
+  const note = (input.noiDung || '').trim();
+  input.recipients.forEach((rec, idx) => {
+    const prefix = `xuLysInput.congViecXuLys[${idx}]`;
+    if (rec.nguoiDungId) form.append(`${prefix}.nguoiXuLyId`, rec.nguoiDungId);
+    if (rec.tenNguoiDung) form.append(`${prefix}.tenNguoiDung`, rec.tenNguoiDung);
+    if (rec.donViId) form.append(`${prefix}.donViId`, rec.donViId);
+    if (rec.tenDonVi) form.append(`${prefix}.tenDonVi`, rec.tenDonVi);
+    form.append(`${prefix}.loaiXuLy`, String(rec.loaiXuLy));
+    form.append(`${prefix}.isSendMail`, 'true');
+    if (note) form.append(`${prefix}.noiDung`, note);
+  });
+
+  const res = await fetch(`${EOFFICE_API_BASE}/CongViecs/Insert`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+    body: form,
+    cache: 'no-store',
+  });
+
+  const rawText = await res.text();
+  let json: unknown = null;
+  try {
+    json = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    json = rawText;
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    return {
+      ok: false,
+      status: res.status,
+      error: 'Phiên đăng nhập E-Office đã hết hạn. Vui lòng đăng nhập lại E-Office.',
+    };
+  }
+
+  if (res.status < 200 || res.status >= 300) {
+    return {
+      ok: false,
+      status: res.status,
+      error: extractErrorMessage(json, `Lưu hành (Phát hành) trên E-Office thất bại (HTTP ${res.status}).`),
+    };
+  }
+
+  return {
+    ok: true,
+    message: `Đã lưu hành (phát hành) văn bản tới ${input.recipients.length} người/đơn vị nhận trên E-Office.`,
+  };
+}

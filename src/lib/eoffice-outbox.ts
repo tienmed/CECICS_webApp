@@ -95,7 +95,12 @@ export function sanitizeAttachmentFilename(rawName: string): string {
 }
 
 function normalizeOutboxStatus(raw?: string): EofficeOutboxStatus {
-  if (raw === 'pushing' || raw === 'draft_saved_on_eo' || raw === 'failed') {
+  if (
+    raw === 'pushing' ||
+    raw === 'draft_saved_on_eo' ||
+    raw === 'published_on_eo' ||
+    raw === 'failed'
+  ) {
     return raw;
   }
   return 'draft_pending';

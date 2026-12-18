@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.7';
+export const APP_VERSION = '0.11.8';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Nút & Modal kích hoạt Lưu hành (Phát hành) văn bản đi ngay tại /hanh-chinh',
+    summary:
+      'Cho phép chủ động kích hoạt Lưu hành (Phát hành) trực tiếp từ danh sách văn bản đi đã lưu Nháp trên E-Office ngay tại /hanh-chinh?tab=van-ban-di, chọn đơn vị/cá nhân nhận thật từ E-Office và tự động cập nhật trạng thái Đã lưu hành.',
+    highlights: [
+      {
+        icon: '📢',
+        title: 'Kích hoạt Lưu hành (Phát hành) trực tiếp tại App',
+        description:
+          'Bấm nút Lưu hành trên phiếu Nháp để chọn đơn vị/cán bộ nhận (Thông báo, Chủ trì, Phối hợp) và phát hành ngay lên E-Office PNT.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.7',
     releasedAt: '18/12/2026',
     title: 'Đẩy thẳng 1-click Văn bản đi (kèm tệp) lên E-Office ngay trên trình duyệt — không cần cài phần mềm',
     summary:

@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.8] - 18/12/2026, 17:58:00 (GMT+7)
+
+### Added & Improved
+- **Bổ sung nút & Modal kích hoạt Lưu hành (Phát hành) văn bản đi ngay tại `/hanh-chinh?tab=van-ban-di`** (`src/lib/eoffice-api-client.ts`, `src/app/api/eoffice/publish/route.ts`, `src/components/EofficeOutboxPanel.tsx`, `src/core/eoffice-types.ts`, `src/lib/eoffice-outbox.ts`):
+  - Bổ sung `eoFetchRecipients` (`DonVis/GetDepartmentAndUser`) và `eoPublishOutgoingDocument` (`CongViecs/Insert`, `isPhatHanh=true`) gọi trực tiếp REST API E-Office bằng phiên `HttpOnly` cookie của trình duyệt.
+  - Trên mỗi phiếu Nháp (`draft_saved_on_eo`), hiển thị nút **`📢 Lưu hành`** mở Modal chọn đơn vị/cá nhân nhận thật từ E-Office theo vai trò (`Thông báo / Lưu hành`, `Chủ trì`, `Phối hợp`) và nhập thông điệp phát hành trước khi xác nhận.
+  - Sau khi E-Office xác nhận lưu hành thành công, tự động cập nhật trạng thái phiếu sang **`published_on_eo`** (`📢 Đã lưu hành (Phát hành) trên EO`) trên Google Sheets Production.
+- **Kiểm thử & Xác minh**: Vitest (`17/17 PASS`), `tsc --noEmit` (0 lỗi), GAS build đồng bộ, Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.7] - 18/12/2026, 17:48:00 (GMT+7)
 
 ### Added & Improved

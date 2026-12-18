@@ -68,12 +68,14 @@ export type EofficeOutboxStatus =
   | 'draft_pending'
   | 'pushing'
   | 'draft_saved_on_eo'
+  | 'published_on_eo'
   | 'failed';
 
 export const EOFFICE_OUTBOX_STATUSES: readonly EofficeOutboxStatus[] = [
   'draft_pending',
   'pushing',
   'draft_saved_on_eo',
+  'published_on_eo',
   'failed',
 ] as const;
 
