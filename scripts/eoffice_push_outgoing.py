@@ -436,6 +436,24 @@ def fetch_outbox_from_api(api_url: str, secret: str) -> List[Dict[str, Any]]:
         return payload.get("items") or []
 
 
+def download_outbox_attachment_from_api(
+    api_url: str, secret: str, outbox_id: str, filename: str
+) -> Path:
+    """Tải tệp đính kèm từ API về thư mục tạm để upload lên mục 'File vb đi' trên E-Office."""
+    safe_name = Path(filename or "van-ban.pdf").name
+    tmp_dir = Path(tempfile.mkdtemp(prefix="cecics_eo_attach_"))
+    dest = tmp_dir / safe_name
+    endpoint = f"{api_url.rstrip('/')}/api/eoffice/outbox/{outbox_id}/file"
+    req = urllib.request.Request(
+        endpoint,
+        headers={"Authorization": f"Bearer {secret}"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        dest.write_bytes(resp.read())
+    return dest
+
+
 def patch_outbox_to_api(api_url: str, secret: str, patch_body: Dict[str, Any]) -> None:
     endpoint = api_url.rstrip("/") + "/api/eoffice/outbox"
     req = urllib.request.Request(
@@ -525,12 +543,39 @@ def main() -> int:
     any_failed = False
 
     for target in targets:
-        res = push_single_item(
-            target,
-            session_dir=session_dir,
-            dry_run=args.dry_run,
-            headless=not args.headed,
-        )
+        temp_file_path: Optional[Path] = None
+        run_item = dict(target)
+        try:
+            # Nếu chạy qua --api-url và phiếu có tệp đính kèm upload từ web -> tải về tạm để đẩy lên EO
+            if (
+                api_url
+                and (target.get("attachment_filename") or "").strip()
+                and not (
+                    (target.get("attachment_path") or "").strip()
+                    and Path(str(target.get("attachment_path"))).is_file()
+                )
+            ):
+                temp_file_path = download_outbox_attachment_from_api(
+                    api_url,
+                    api_secret,
+                    str(target.get("outbox_id") or ""),
+                    str(target.get("attachment_filename") or "van-ban.pdf"),
+                )
+                run_item["attachment_path"] = str(temp_file_path)
+
+            res = push_single_item(
+                run_item,
+                session_dir=session_dir,
+                dry_run=args.dry_run,
+                headless=not args.headed,
+            )
+        finally:
+            if temp_file_path and temp_file_path.exists():
+                try:
+                    temp_file_path.unlink()
+                    temp_file_path.parent.rmdir()
+                except OSError:
+                    pass
         results.append({"outbox_id": target.get("outbox_id"), **res})
 
         if not args.dry_run:

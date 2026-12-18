@@ -4,6 +4,7 @@ import {
   EOFFICE_OUTBOX_FILE,
   enqueueEofficeOutboxItem,
   readEofficeOutbox,
+  readEofficeOutboxAttachment,
   updateEofficeOutboxItem,
 } from '@/lib/eoffice-outbox';
 
@@ -60,5 +61,32 @@ describe('eoffice-outbox storage', () => {
     const { items } = await readEofficeOutbox();
     const reloaded = items.find((x) => x.outbox_id === created.outbox_id);
     expect(reloaded?.eo_response_id).toBe('b9490106-8ead-4882-ab19-d60485afe601');
+  });
+
+  it('stores and reads back uploaded attachment file', async () => {
+    const sampleBuf = Buffer.from('%PDF-1.4\n%CECICS TEST\n', 'utf-8');
+    const { item } = await enqueueEofficeOutboxItem({
+      title: '[TEST] Phiếu có đính kèm PDF',
+      book_name: 'Test Demo - CV đi 2026',
+      doc_type: 'Văn bản hành chính',
+      attachment_file: {
+        filename: 'du-thao-test.pdf',
+        mimeType: 'application/pdf',
+        buffer: sampleBuf,
+      },
+      created_by_name: 'Trịnh Trung Tiến',
+      created_by_email: 'bstien@pnt.edu.vn',
+    });
+
+    expect(item.attachment_filename).toBe('du-thao-test.pdf');
+    expect(item.attachment_size).toBe(sampleBuf.length);
+
+    const downloaded = await readEofficeOutboxAttachment(item.outbox_id);
+    expect(downloaded?.filename).toBe('du-thao-test.pdf');
+    expect(downloaded?.buffer.equals(sampleBuf)).toBe(true);
+
+    if (item.attachment_path && fs.existsSync(item.attachment_path)) {
+      fs.rmSync(item.attachment_path, { force: true });
+    }
   });
 });

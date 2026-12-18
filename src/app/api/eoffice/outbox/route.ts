@@ -6,9 +6,22 @@ import { canAccessAdminEoffice } from '@/core/permissions';
 import { EOFFICE_OUTBOX_STATUSES } from '@/core/eoffice-types';
 import {
   enqueueEofficeOutboxItem,
+  MAX_OUTBOX_ATTACHMENT_BYTES,
   readEofficeOutbox,
   updateEofficeOutboxItem,
+  type OutboxAttachmentPayload,
 } from '@/lib/eoffice-outbox';
+
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+]);
 
 const createOutboxSchema = z.object({
   title: z.string().trim().min(3, 'Trích yếu tối thiểu 3 ký tự').max(500),
@@ -108,14 +121,64 @@ export async function POST(req: Request) {
   const auth = await authorizeRequest(req);
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
+  const contentType = (req.headers.get('content-type') || '').toLowerCase();
+  let rawFields: Record<string, unknown> = {};
+  let attachmentFile: OutboxAttachmentPayload | undefined;
+
   try {
-    body = await req.json();
+    if (contentType.includes('multipart/form-data')) {
+      const formData = await req.formData();
+      const getStr = (key: string) => {
+        const v = formData.get(key);
+        return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+      };
+      rawFields = {
+        title: getStr('title') ?? '',
+        book_name: getStr('book_name') ?? '',
+        doc_type: getStr('doc_type') ?? '',
+        doc_number: getStr('doc_number'),
+        sign_date: getStr('sign_date'),
+        signer_name: getStr('signer_name'),
+        recipients_note: getStr('recipients_note'),
+        notes: getStr('notes'),
+        attachment_path: getStr('attachment_path'),
+        created_by_name: getStr('created_by_name'),
+        created_by_email: getStr('created_by_email'),
+      };
+
+      const fileEntry = formData.get('file');
+      if (fileEntry && typeof fileEntry !== 'string' && fileEntry.size > 0) {
+        if (fileEntry.size > MAX_OUTBOX_ATTACHMENT_BYTES) {
+          return NextResponse.json(
+            { ok: false, error: 'Tệp đính kèm vượt quá dung lượng tối đa 3 MB.' },
+            { status: 400 }
+          );
+        }
+        const ext = (fileEntry.name.match(/(\.[A-Za-z0-9]+)$/)?.[1] || '').toLowerCase();
+        if (!ALLOWED_EXTENSIONS.has(ext)) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: 'Chỉ hỗ trợ đính kèm tệp .pdf, .doc, .docx, .xls, .xlsx, .png, .jpg.',
+            },
+            { status: 400 }
+          );
+        }
+        const arrayBuf = await fileEntry.arrayBuffer();
+        attachmentFile = {
+          filename: fileEntry.name || 'van-ban.pdf',
+          mimeType: fileEntry.type || 'application/octet-stream',
+          buffer: Buffer.from(arrayBuf),
+        };
+      }
+    } else {
+      rawFields = (await req.json()) as Record<string, unknown>;
+    }
   } catch {
-    return NextResponse.json({ ok: false, error: 'Payload JSON không hợp lệ' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: 'Dữ liệu gửi lên không hợp lệ' }, { status: 400 });
   }
 
-  const parsed = createOutboxSchema.safeParse(body);
+  const parsed = createOutboxSchema.safeParse(rawFields);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: 'Dữ liệu phiếu không hợp lệ', details: parsed.error.flatten() },
@@ -126,6 +189,7 @@ export async function POST(req: Request) {
   try {
     const { item, storageMode } = await enqueueEofficeOutboxItem({
       ...parsed.data,
+      attachment_file: attachmentFile,
       created_by_name: parsed.data.created_by_name || auth.actorName,
       created_by_email: parsed.data.created_by_email || auth.actorEmail,
     });
@@ -134,7 +198,10 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error('[POST /api/eoffice/outbox] Lỗi tạo phiếu văn bản đi:', err);
     return NextResponse.json(
-      { ok: false, error: 'Không thể lưu phiếu vào hàng đợi văn bản đi.' },
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Không thể lưu phiếu vào hàng đợi văn bản đi.',
+      },
       { status: 500 }
     );
   }

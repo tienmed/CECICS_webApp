@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.5';
+export const APP_VERSION = '0.11.6';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Đính kèm tệp trực tiếp khi tạo phiếu Văn bản đi tại /hanh-chinh & tự động đẩy sang E-Office',
+    summary:
+      'Cho phép chọn tệp PDF/Word/Excel/Ảnh (tối đa 3 MB) trực tiếp từ trình duyệt khi tạo phiếu văn bản đi, lưu trữ an toàn trên Google Sheets Production (tab EofficeOutboxFiles) và tự động chuyển thẳng vào mục File vb đi trên E-Office qua Local Bridge.',
+    highlights: [
+      {
+        icon: '📎',
+        title: 'Đính kèm tệp trực tiếp từ trình duyệt (PDF, DOCX, XLSX, Ảnh)',
+        description:
+          'Không cần gõ đường dẫn máy local; tệp đính kèm được lưu an toàn kèm phiếu và hiển thị nút tải lại ngay trong hàng đợi /hanh-chinh?tab=van-ban-di.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.5',
     releasedAt: '18/12/2026',
     title: 'Nút & Tab Tạo phiếu Văn bản đi (E-Office) trực tiếp tại /hanh-chinh + lưu Google Sheets Production',
     summary:

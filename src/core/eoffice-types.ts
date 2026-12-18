@@ -97,6 +97,12 @@ export interface EofficeOutboxItem {
   notes?: string;
   /** Đường dẫn file chính (PDF/DOCX) trên máy local để Local Bridge tải lên mục "File vb đi" */
   attachment_path?: string;
+  /** Tên tệp đã tải lên trực tiếp từ trình duyệt (lưu trên App/Sheets để Bridge tải về đẩy lên EO) */
+  attachment_filename?: string;
+  /** MIME type của tệp đính kèm tải lên từ trình duyệt */
+  attachment_mime?: string;
+  /** Dung lượng (bytes) của tệp đính kèm tải lên từ trình duyệt */
+  attachment_size?: number;
   /** Danh sách đường dẫn file phụ lục đính kèm (tùy chọn) */
   extra_attachment_paths?: string[];
   created_by_name: string;

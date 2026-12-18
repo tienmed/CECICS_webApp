@@ -58,6 +58,15 @@ function formatVnDateTime(iso?: string | null): string {
   return `${get('day')}/${get('month')}/${get('year')}, ${get('hour')}:${get('minute')}:${get('second')}`;
 }
 
+function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+const MAX_FILE_BYTES = 3 * 1024 * 1024;
+
 function getStatusBadge(status: EofficeOutboxItem['status']): {
   label: string;
   className: string;
@@ -109,7 +118,8 @@ export default function EofficeOutboxPanel({
   const [signDate, setSignDate] = useState('');
   const [recipientsNote, setRecipientsNote] = useState('');
   const [notes, setNotes] = useState('');
-  const [attachmentPath, setAttachmentPath] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
@@ -161,23 +171,26 @@ export default function EofficeOutboxPanel({
       return;
     }
 
+    if (selectedFile && selectedFile.size > MAX_FILE_BYTES) {
+      setFeedback({ type: 'error', text: 'Tệp đính kèm vượt quá giới hạn tối đa 3 MB.' });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const payload: Record<string, string> = {
-        title: title.trim(),
-        book_name: bookName.trim(),
-        doc_type: docType.trim(),
-      };
-      if (docNumber.trim()) payload.doc_number = docNumber.trim();
-      if (signDate.trim()) payload.sign_date = signDate.trim();
-      if (recipientsNote.trim()) payload.recipients_note = recipientsNote.trim();
-      if (notes.trim()) payload.notes = notes.trim();
-      if (attachmentPath.trim()) payload.attachment_path = attachmentPath.trim();
+      const formData = new FormData();
+      formData.append('title', title.trim());
+      formData.append('book_name', bookName.trim());
+      formData.append('doc_type', docType.trim());
+      if (docNumber.trim()) formData.append('doc_number', docNumber.trim());
+      if (signDate.trim()) formData.append('sign_date', signDate.trim());
+      if (recipientsNote.trim()) formData.append('recipients_note', recipientsNote.trim());
+      if (notes.trim()) formData.append('notes', notes.trim());
+      if (selectedFile) formData.append('file', selectedFile, selectedFile.name);
 
       const res = await fetch('/api/eoffice/outbox', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: formData,
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -192,10 +205,11 @@ export default function EofficeOutboxPanel({
       setDocNumber('');
       setRecipientsNote('');
       setNotes('');
-      setAttachmentPath('');
+      setSelectedFile(null);
+      setFileInputKey((k) => k + 1);
       setFeedback({
         type: 'success',
-        text: `Đã tạo phiếu ${data.item.outbox_id} vào hàng đợi lưu Nháp E-Office.`,
+        text: `Đã tạo phiếu ${data.item.outbox_id}${data.item.attachment_filename ? ` kèm tệp "${data.item.attachment_filename}"` : ''} vào hàng đợi lưu Nháp E-Office.`,
       });
       await fetchOutbox();
     } catch (err) {
@@ -405,15 +419,46 @@ export default function EofficeOutboxPanel({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Đường dẫn tệp PDF/DOCX trên máy local (tùy chọn)
+                Đính kèm tệp văn bản đi (PDF / Word / Excel / Ảnh, tối đa 3 MB)
               </label>
-              <input
-                type="text"
-                value={attachmentPath}
-                onChange={(e) => setAttachmentPath(e.target.value)}
-                placeholder="VD: C:\Users\...\du-thao.pdf"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  key={fileInputKey}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    if (f && f.size > MAX_FILE_BYTES) {
+                      setFeedback({
+                        type: 'error',
+                        text: `Tệp "${f.name}" (${formatBytes(f.size)}) vượt quá giới hạn 3 MB.`,
+                      });
+                      setSelectedFile(null);
+                      setFileInputKey((k) => k + 1);
+                      return;
+                    }
+                    setFeedback(null);
+                    setSelectedFile(f);
+                  }}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer border border-slate-300 rounded-lg p-1"
+                />
+                {selectedFile && (
+                  <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
+                    <span>📎 {selectedFile.name} ({formatBytes(selectedFile.size)})</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFile(null);
+                        setFileInputKey((k) => k + 1);
+                      }}
+                      className="text-slate-500 hover:text-red-600 font-bold"
+                      aria-label="Bỏ chọn tệp"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="md:col-span-2">
@@ -518,6 +563,15 @@ export default function EofficeOutboxPanel({
                       <span>📘 Sổ: {item.book_name}</span>
                       <span>📑 Loại: {item.doc_type}</span>
                       {item.sign_date && <span>📅 Ngày ký: {item.sign_date}</span>}
+                      {item.attachment_filename && (
+                        <a
+                          href={`/api/eoffice/outbox/${encodeURIComponent(item.outbox_id)}/file`}
+                          className="text-indigo-700 font-medium hover:underline"
+                        >
+                          📎 {item.attachment_filename}
+                          {item.attachment_size ? ` (${formatBytes(item.attachment_size)})` : ''}
+                        </a>
+                      )}
                       <span>👤 {item.created_by_name}</span>
                       <span>🕒 Tạo lúc: {formatVnDateTime(item.created_at)}</span>
                     </div>

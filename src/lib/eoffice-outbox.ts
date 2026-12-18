@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { EofficeOutboxItem, EofficeOutboxStatus } from '@/core/eoffice-types';
 import {
@@ -7,11 +8,17 @@ import {
   readJsonArrayFile,
   readSheetTabRows,
   replaceSheetTabRows,
+  resolveLocalDataPath,
   writeJsonFileAtomic,
 } from './storage';
 
 export const EOFFICE_OUTBOX_FILE = path.join(process.cwd(), 'data', 'eoffice_outbox.json');
+export const EOFFICE_OUTBOX_FILES_DIR = path.join(process.cwd(), 'data', 'eoffice_outbox_files');
 export const EOFFICE_OUTBOX_SHEET_TAB = 'EofficeOutbox';
+export const EOFFICE_OUTBOX_FILES_SHEET_TAB = 'EofficeOutboxFiles';
+
+export const MAX_OUTBOX_ATTACHMENT_BYTES = 3 * 1024 * 1024; // 3 MB (an toàn cho Vercel Serverless & Sheets)
+const SHEETS_BASE64_CHUNK_SIZE = 40_000;
 
 const SHEET_HEADERS = [
   'outbox_id',
@@ -35,7 +42,25 @@ const SHEET_HEADERS = [
   'created_at',
   'updated_at',
   'pushed_at',
+  'attachment_filename',
+  'attachment_mime',
+  'attachment_size',
 ] as const;
+
+const FILES_SHEET_HEADERS = [
+  'outbox_id',
+  'filename',
+  'mime_type',
+  'size_bytes',
+  'chunk_index',
+  'chunk_data',
+] as const;
+
+export interface OutboxAttachmentPayload {
+  filename: string;
+  mimeType: string;
+  buffer: Buffer;
+}
 
 export interface CreateEofficeOutboxInput {
   title: string;
@@ -48,6 +73,7 @@ export interface CreateEofficeOutboxInput {
   notes?: string;
   attachment_path?: string;
   extra_attachment_paths?: string[];
+  attachment_file?: OutboxAttachmentPayload;
   created_by_name: string;
   created_by_email: string;
 }
@@ -60,6 +86,12 @@ export interface UpdateEofficeOutboxInput {
   eo_message?: string;
   last_error?: string;
   pushed_at?: string;
+}
+
+export function sanitizeAttachmentFilename(rawName: string): string {
+  const base = path.basename(String(rawName || 'van-ban.pdf')).trim();
+  const cleaned = base.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').replace(/\s+/g, ' ');
+  return cleaned.slice(0, 140) || 'van-ban.pdf';
 }
 
 function normalizeOutboxStatus(raw?: string): EofficeOutboxStatus {
@@ -82,6 +114,7 @@ function parseSheetRow(row: unknown[]): EofficeOutboxItem | null {
     const v = String(row[idx] ?? '').trim();
     return v || undefined;
   };
+  const sizeRaw = Number(row[23]);
   return {
     outbox_id,
     title: String(row[1] ?? '').trim(),
@@ -104,6 +137,9 @@ function parseSheetRow(row: unknown[]): EofficeOutboxItem | null {
     created_at: String(row[18] ?? '').trim(),
     updated_at: String(row[19] ?? '').trim(),
     pushed_at: opt(20),
+    attachment_filename: opt(21),
+    attachment_mime: opt(22),
+    attachment_size: Number.isFinite(sizeRaw) && sizeRaw > 0 ? sizeRaw : undefined,
   };
 }
 
@@ -130,6 +166,9 @@ function toSheetRow(item: EofficeOutboxItem): string[] {
     item.created_at || '',
     item.updated_at || '',
     item.pushed_at || '',
+    item.attachment_filename || '',
+    item.attachment_mime || '',
+    item.attachment_size ? String(item.attachment_size) : '',
   ];
 }
 
@@ -141,10 +180,115 @@ function writeLocalFileAtomic(items: EofficeOutboxItem[]): void {
   writeJsonFileAtomic(EOFFICE_OUTBOX_FILE, items, { logTag: 'eoffice-outbox' });
 }
 
+function resolveLocalAttachmentPath(outboxId: string, filename: string): string {
+  const safeId = outboxId.replace(/[^A-Za-z0-9_-]/g, '');
+  const safeName = sanitizeAttachmentFilename(filename);
+  const baseDir = resolveLocalDataPath(['eoffice_outbox_files']);
+  const fullPath = path.resolve(baseDir, safeId, safeName);
+  if (!fullPath.startsWith(path.resolve(baseDir))) {
+    throw new Error('Đường dẫn tệp đính kèm không hợp lệ.');
+  }
+  return fullPath;
+}
+
+function saveLocalAttachment(outboxId: string, file: OutboxAttachmentPayload): string {
+  const fullPath = resolveLocalAttachmentPath(outboxId, file.filename);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, file.buffer);
+  return fullPath;
+}
+
+async function saveAttachmentToSheets(outboxId: string, file: OutboxAttachmentPayload): Promise<void> {
+  const sheetId = process.env.GOOGLE_SHEETS_ID!;
+  const token = await getSheetsAccessToken('readwrite');
+  const existingRows = await readSheetTabRows(sheetId, token, EOFFICE_OUTBOX_FILES_SHEET_TAB, 'F', {
+    createIfMissing: true,
+    headers: FILES_SHEET_HEADERS,
+  });
+
+  const keptRows = existingRows
+    .filter((r) => String(r[0] ?? '').trim() !== outboxId)
+    .map((r) => [
+      String(r[0] ?? ''),
+      String(r[1] ?? ''),
+      String(r[2] ?? ''),
+      String(r[3] ?? ''),
+      String(r[4] ?? ''),
+      String(r[5] ?? ''),
+    ]);
+
+  const b64 = file.buffer.toString('base64');
+  const safeName = sanitizeAttachmentFilename(file.filename);
+  const newRows: string[][] = [];
+  for (let offset = 0, idx = 0; offset < b64.length; offset += SHEETS_BASE64_CHUNK_SIZE, idx += 1) {
+    newRows.push([
+      outboxId,
+      safeName,
+      file.mimeType || 'application/octet-stream',
+      String(file.buffer.length),
+      String(idx),
+      b64.slice(offset, offset + SHEETS_BASE64_CHUNK_SIZE),
+    ]);
+  }
+  if (newRows.length === 0) {
+    newRows.push([outboxId, safeName, file.mimeType || 'application/octet-stream', '0', '0', '']);
+  }
+
+  await replaceSheetTabRows(
+    sheetId,
+    token,
+    EOFFICE_OUTBOX_FILES_SHEET_TAB,
+    FILES_SHEET_HEADERS,
+    [...keptRows, ...newRows],
+    { endCol: 'F' }
+  );
+}
+
+export async function readEofficeOutboxAttachment(
+  outboxId: string
+): Promise<{ filename: string; mimeType: string; buffer: Buffer } | null> {
+  const { items, storageMode } = await readEofficeOutbox();
+  const target = items.find((i) => i.outbox_id === outboxId);
+  if (!target) return null;
+
+  if (storageMode === 'sheets') {
+    const sheetId = process.env.GOOGLE_SHEETS_ID!;
+    const token = await getSheetsAccessToken('readwrite');
+    const rows = await readSheetTabRows(sheetId, token, EOFFICE_OUTBOX_FILES_SHEET_TAB, 'F', {
+      createIfMissing: true,
+      headers: FILES_SHEET_HEADERS,
+    });
+    const matched = rows
+      .filter((r) => String(r[0] ?? '').trim() === outboxId)
+      .sort((a, b) => Number(a[4] ?? 0) - Number(b[4] ?? 0));
+    if (matched.length > 0) {
+      const filename = sanitizeAttachmentFilename(
+        String(matched[0][1] ?? target.attachment_filename ?? 'van-ban.pdf')
+      );
+      const mimeType = String(matched[0][2] ?? target.attachment_mime ?? 'application/octet-stream');
+      const b64 = matched.map((r) => String(r[5] ?? '')).join('');
+      return { filename, mimeType, buffer: Buffer.from(b64, 'base64') };
+    }
+  }
+
+  // Fallback đọc file local nếu có
+  if (target.attachment_filename) {
+    const localPath = resolveLocalAttachmentPath(outboxId, target.attachment_filename);
+    if (fs.existsSync(localPath)) {
+      return {
+        filename: sanitizeAttachmentFilename(target.attachment_filename),
+        mimeType: target.attachment_mime || 'application/octet-stream',
+        buffer: fs.readFileSync(localPath),
+      };
+    }
+  }
+  return null;
+}
+
 async function readFromSheets(): Promise<EofficeOutboxItem[]> {
   const sheetId = process.env.GOOGLE_SHEETS_ID!;
   const token = await getSheetsAccessToken('readwrite');
-  const rows = await readSheetTabRows(sheetId, token, EOFFICE_OUTBOX_SHEET_TAB, 'U', {
+  const rows = await readSheetTabRows(sheetId, token, EOFFICE_OUTBOX_SHEET_TAB, 'X', {
     createIfMissing: true,
     headers: SHEET_HEADERS,
   });
@@ -165,7 +309,7 @@ async function writeToSheets(items: EofficeOutboxItem[]): Promise<void> {
     EOFFICE_OUTBOX_SHEET_TAB,
     SHEET_HEADERS,
     items.map(toSheetRow),
-    { endCol: 'U' }
+    { endCol: 'X' }
   );
 }
 
@@ -212,11 +356,41 @@ export async function saveEofficeOutbox(
 export async function enqueueEofficeOutboxItem(
   input: CreateEofficeOutboxInput
 ): Promise<{ item: EofficeOutboxItem; storageMode: 'local' | 'sheets' }> {
+  if (input.attachment_file && input.attachment_file.buffer.length > MAX_OUTBOX_ATTACHMENT_BYTES) {
+    throw new Error('Tệp đính kèm vượt quá dung lượng tối đa 3 MB.');
+  }
+
   const nowIso = new Date().toISOString();
   const compactDate = nowIso.slice(0, 10).replace(/-/g, '');
   const shortHex = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const outboxId = `EO-OUT-${compactDate}-${shortHex}`;
+
+  let savedLocalAttachmentPath = input.attachment_path?.trim() || undefined;
+  let attachmentFilename: string | undefined;
+  let attachmentMime: string | undefined;
+  let attachmentSize: number | undefined;
+
+  if (input.attachment_file && input.attachment_file.buffer.length > 0) {
+    attachmentFilename = sanitizeAttachmentFilename(input.attachment_file.filename);
+    attachmentMime = input.attachment_file.mimeType || 'application/octet-stream';
+    attachmentSize = input.attachment_file.buffer.length;
+
+    if (isSheetsStorageConfigured()) {
+      await saveAttachmentToSheets(outboxId, input.attachment_file);
+      if (process.env.VERCEL !== '1') {
+        try {
+          savedLocalAttachmentPath = saveLocalAttachment(outboxId, input.attachment_file);
+        } catch (err) {
+          console.warn('[eoffice-outbox] Không lưu được bản sao tệp local:', err);
+        }
+      }
+    } else {
+      savedLocalAttachmentPath = saveLocalAttachment(outboxId, input.attachment_file);
+    }
+  }
+
   const item: EofficeOutboxItem = {
-    outbox_id: `EO-OUT-${compactDate}-${shortHex}`,
+    outbox_id: outboxId,
     title: input.title.trim(),
     book_name: input.book_name.trim(),
     doc_type: input.doc_type.trim(),
@@ -225,7 +399,10 @@ export async function enqueueEofficeOutboxItem(
     signer_name: input.signer_name?.trim() || undefined,
     recipients_note: input.recipients_note?.trim() || undefined,
     notes: input.notes?.trim() || undefined,
-    attachment_path: input.attachment_path?.trim() || undefined,
+    attachment_path: savedLocalAttachmentPath,
+    attachment_filename: attachmentFilename,
+    attachment_mime: attachmentMime,
+    attachment_size: attachmentSize,
     extra_attachment_paths: input.extra_attachment_paths?.filter((p) => p.trim()) || undefined,
     created_by_name: input.created_by_name.trim(),
     created_by_email: input.created_by_email.trim(),

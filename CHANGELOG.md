@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.6] - 18/12/2026, 17:35:00 (GMT+7)
+
+### Added & Improved
+- **Đính kèm tệp văn bản đi trực tiếp từ trình duyệt & tự động đẩy sang E-Office** (`src/components/EofficeOutboxPanel.tsx`, `src/lib/eoffice-outbox.ts`, `src/app/api/eoffice/outbox/route.ts`, `src/app/api/eoffice/outbox/[id]/file/route.ts`, `scripts/eoffice_push_outgoing.py`, `src/core/eoffice-types.ts`):
+  - Thay ô nhập đường dẫn tay bằng bộ chọn tệp trực tiếp (`<input type="file">`, hỗ trợ `.pdf`, `.doc`, `.docx`, `.xls`, `.xlsx`, `.png`, `.jpg`, tối đa 3 MB) ngay trong biểu mẫu tạo phiếu tại `/hanh-chinh?tab=van-ban-di`.
+  - Hỗ trợ `multipart/form-data` trên `POST /api/eoffice/outbox`, lưu tệp đính kèm Hybrid 2 lớp (chia mảnh base64 vào tab `EofficeOutboxFiles` trên Google Sheets Production + thư mục `data/eoffice_outbox_files/` trên local) và mở API tải tệp `GET /api/eoffice/outbox/[id]/file` (bảo vệ RBAC / Bearer).
+  - Nâng cấp `scripts/eoffice_push_outgoing.py` tự động tải tệp đính kèm từ Production API về thư mục tạm, upload thẳng vào mục `File vb đi` trên `outgoing-composed-document`, rồi xóa sạch tệp tạm ngay sau khi lưu Nháp.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-outbox.test.ts`, `tests/eoffice-proposals.test.ts`, `tests/release-notes.test.ts`), Pytest (`tests/test_eoffice_push_outgoing.py`), `tsc --noEmit` (0 lỗi), GAS build đồng bộ.
+
 ## [v0.11.5] - 18/12/2026, 17:27:00 (GMT+7)
 
 ### Added & Improved
