@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.11';
+export const APP_VERSION = '0.11.12';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Bổ sung header apiKey chuẩn E-Office PNT — hoàn thiện đăng nhập Google EO & đẩy thẳng 1-click',
+    summary:
+      'Khắc phục lỗi Api Key was not provided khi trình duyệt gọi trực tiếp eofficeapi.pnt.edu.vn bằng cách gửi kèm header apiKey công khai chuẩn của E-Office PNT trên toàn bộ endpoint.',
+    highlights: [
+      {
+        icon: '✅',
+        title: 'Sửa lỗi Api Key was not provided trên /hanh-chinh?tab=van-ban-di',
+        description:
+          'Hoàn thiện xác thực Google EO, nạp danh sách Sổ/Loại văn bản thật, đẩy Nháp kèm tệp (tới 10 MB) và kích hoạt Lưu hành trực tiếp từ trình duyệt.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.11',
     releasedAt: '18/12/2026',
     title: 'Sửa lỗi kết nối E-Office trên Vercel: trình duyệt gọi trực tiếp eofficeapi.pnt.edu.vn (CORS)',
     summary:

@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.11.12] - 18/12/2026, 18:33:00 (GMT+7)
+
+### Fixed
+- **Khắc phục lỗi `Api Key was not provided` khi trình duyệt gọi trực tiếp `eofficeapi.pnt.edu.vn/api/v1/`** (`src/lib/eoffice-browser-client.ts`):
+  - Bổ sung header `apiKey` công khai chuẩn của frontend E-Office PNT vào toàn bộ lời gọi `Authentication/LoginGoogle`, `Authentication/verify`, `SoVanBans/GetAll`, `LoaiVanBans/GetAll`, `VanBanDis/Insert`, `DonVis/GetDepartmentAndUser` và `CongViecs/Insert`.
+  - Xác minh thực tế gọi `eofficeapi.pnt.edu.vn/api/v1/Languages/getActiveLanguages` kèm `apiKey` trả về `HTTP 200 OK` + `Access-Control-Allow-Origin: *`.
+- **Kiểm thử & Xác minh**: Vitest (`17/17 PASS`), `tsc --noEmit` (0 lỗi), Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.11] - 18/12/2026, 18:24:00 (GMT+7)
 
 ### Fixed & Improved

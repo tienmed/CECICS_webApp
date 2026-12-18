@@ -13,6 +13,7 @@
 export const EO_API_BASE = 'https://eofficeapi.pnt.edu.vn/api/v1';
 export const EO_WEB_BASE = 'https://e-office.pnt.edu.vn';
 export const EO_CLIENT_ID = 'E0ffice';
+export const EO_PUBLIC_API_KEY = 'AYZhqbi4bjzauk2bgy5Exg==';
 export const EO_TOKEN_STORAGE_KEY = 'cecics_eo_token_v1';
 
 export interface EoSessionUser {
@@ -167,6 +168,7 @@ async function postEoJson(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    apiKey: EO_PUBLIC_API_KEY,
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -218,6 +220,7 @@ export async function eoBrowserLoginWithGoogle(
       method: 'POST',
       headers: {
         Accept: 'application/json',
+        apiKey: EO_PUBLIC_API_KEY,
         'X-Not-Use-Token': 'true',
       },
     }
@@ -346,6 +349,7 @@ export async function eoBrowserInsertDraft(
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
+      apiKey: EO_PUBLIC_API_KEY,
     },
     body: form,
   });
@@ -483,6 +487,7 @@ export async function eoBrowserPublishDocument(
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
+      apiKey: EO_PUBLIC_API_KEY,
     },
     body: form,
   });
