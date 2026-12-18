@@ -6,6 +6,7 @@
 - **Chỉ mở luồng theo dõi (Thread) mới** cho các phiếu có **người khởi tạo gốc** thuộc danh sách **18 nhân sự cơ hữu CECICS** (`data/cecics_official_staff.json`, so khớp chuẩn hóa bỏ học hàm/học vị `TS.`, `BS.`, `ThS.`, `ĐD.`, `CN.`).
 - Khi cào E-Office 7h sáng (`scripts/eoffice_daily_report.py`), luôn trích xuất thêm **Lịch sử xử lý / Ý kiến** trên `/app/view-document` để nhận diện chính xác người khởi tạo gốc ngay cả khi phiếu được tạo trước ngày cào, và tự động nối mọi phản hồi mới từ các phòng ban/đơn vị ngoài vào đúng Timeline theo `doc_number` / `normalized_subject`.
 - **Bảo toàn chỉnh sửa của người dùng**: Khi hợp nhất (`mergeProposalThreads`) đợt cào mới vào phiếu đã tồn tại, tuyệt đối giữ nguyên `tags` và `status` đã được nhân sự chỉnh tay trên UI; chỉ thêm các `events` mới chưa có `event_id`.
+- **Chỉ hiển thị nội dung văn bản gốc từ E-Office (`[P0-CECICS-EOFFICE-ORIGINAL-ONLY]`)**: `dedupeAndSortEvents` tại `src/lib/eoffice-storage.ts` bắt buộc lọc bỏ mọi mốc `Truy ngược từ Email liên quan` và `Thông báo E-Office (Email)`; dữ liệu hiển thị chỉ lấy trực tiếp từ trang chi tiết `/app/view-document` và API `eofficeapi.pnt.edu.vn/api/v1/` (`File VB` `row-1`, `File đính kèm` `row-2`, `Dự thảo văn bản` `row-3`). Khi quét tên tệp PDF trong DOM E-Office, luôn gộp ký tự xuống dòng (`re.sub(r"\s*\n\s*", "", text)`) trước khi kiểm tra `.pdf` vì giao diện tách `<div>name.</div><span>pdf</span>`.
 
 ## 2. Phân quyền RBAC & Bảo mật Ingest
 - Trang `/hanh-chinh` và các API `/api/eoffice`, `/api/eoffice/[id]` **chỉ cho phép** tài khoản đang kích hoạt thuộc:

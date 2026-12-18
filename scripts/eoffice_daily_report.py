@@ -1460,13 +1460,18 @@ def crawl_eoffice_notifications(
                     # Bóc tách lịch sử xử lý / luồng tương tác trên trang chi tiết
                     notif.history_events = extract_document_history(page)
 
-                    # Quét cả File đính kèm (row-1) và Dự thảo văn bản (row-2) để tải tạm PDF
-                    for row_key, section_label in (
-                        ("row-1", "File đính kèm"),
-                        ("row-2", "Dự thảo văn bản"),
+                    # Quét File VB (row-1), File đính kèm (row-2) và Dự thảo văn bản (row-3) để tải tạm PDF gốc
+                    for row_key, default_section in (
+                        ("row-1", "File VB"),
+                        ("row-2", "File đính kèm"),
+                        ("row-3", "Dự thảo văn bản"),
                     ):
                         section_tr = page.locator(f'tr[data-row-key="{row_key}"]')
                         if section_tr.count() == 0:
+                            continue
+                        label_td = section_tr.locator("td").first
+                        section_label = (label_td.inner_text() or "").strip() if label_td.count() > 0 else default_section
+                        if not any(k in section_label.lower() for k in ("file", "dự thảo", "đính kèm", "vb")):
                             continue
 
                         file_entries = section_tr.locator("div.flex.w-full.flex-wrap.items-center.gap-x-2")
@@ -1474,12 +1479,13 @@ def crawl_eoffice_notifications(
                         for f_idx in range(entry_count):
                             entry = file_entries.nth(f_idx)
                             entry_text = (entry.inner_text() or "").strip()
-                            # Kiểm tra xem có phải file PDF không
-                            if ".pdf" not in entry_text.lower():
+                            # Gộp xuống dòng vì E-Office tách tên file thành <div>4866.KH.</div><span>pdf</span>
+                            flat_text = re.sub(r"\s*\n\s*", "", entry_text)
+                            if ".pdf" not in flat_text.lower():
                                 continue
 
                             # Trích tên file & người tải lên
-                            name_match = re.search(r"(?:^\d+\.\s*)?([^\n(]+?\.pdf)", entry_text, re.IGNORECASE)
+                            name_match = re.search(r"(?:^\d+\.)?([^(\n]+?\.pdf)", flat_text, re.IGNORECASE)
                             filename = name_match.group(1).strip() if name_match else f"attachment_{idx}_{f_idx}.pdf"
                             by_match = re.search(r"\(Bởi:\s*([^)]+)\)", entry_text)
                             uploaded_by = by_match.group(1).strip() if by_match else ""

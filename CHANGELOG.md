@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.11.3] - 18/12/2026, 17:13:00 (GMT+7)
+
+### Fixed & Synced
+- **Truy ngược nội dung văn bản gốc trực tiếp từ E-Office & loại bỏ hoàn toàn mốc email truy ngược** (`src/lib/eoffice-storage.ts`, `scripts/eoffice_daily_report.py`, `data/eoffice_proposals.json`, `tests/eoffice-proposals.test.ts`, `.agents/rules/eoffice_admin_timeline.md`):
+  - Dùng phiên đăng nhập E-Office PNT (`https://e-office.pnt.edu.vn/app/view-document?xuLyId=...`) truy ngược trực tiếp dữ liệu gốc cho toàn bộ **19 phiếu** từ `eofficeapi.pnt.edu.vn/api/v1/` (Loại văn bản, Số ký hiệu chuẩn Unicode NFC/Đ, Ngày ban hành/ký, Đơn vị soạn thảo/ban hành, Người ký, Thông điệp chuyển) và trích xuất tóm tắt **37 tệp PDF văn bản gốc** (`File VB`, `File đính kèm`, `Dự thảo văn bản`), xóa sạch tệp tạm sau xử lý.
+  - Sửa lỗi không nhận diện tệp PDF do E-Office tách dòng giữa tên tệp và phần mở rộng (`<div>name.</div><span>pdf</span>`) và bổ sung quét đủ `row-1`/`row-2`/`row-3` trong `scripts/eoffice_daily_report.py`.
+  - Bổ sung `isEmailBacktrackEvent` trong `src/lib/eoffice-storage.ts` để tự động loại bỏ hoàn toàn mốc `Truy ngược từ Email liên quan` và `Thông báo E-Office (Email)`, bảo đảm `/hanh-chinh` chỉ hiển thị nội dung văn bản gốc từ E-Office.
+  - Đồng bộ & xác minh đọc ngược thành công **23/23 phiếu (23 mốc gốc E-Office, 46 PDF gốc, 0 mốc email)** lên **Google Sheets Production (tab `EofficeProposals`)** và `data/eoffice_proposals.json`.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-proposals.test.ts` 11/11, `tests/release-notes.test.ts`), Pytest (`tests/test_eoffice_daily_report.py` 12/12) và `tsc --noEmit` đều PASS 100%.
+
 ## [v0.11.2] - 18/12/2026, 17:01:00 (GMT+7)
 
 ### Investigated & Audited

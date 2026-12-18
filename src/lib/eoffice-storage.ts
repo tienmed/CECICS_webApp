@@ -59,10 +59,17 @@ function normalizeStatus(status?: string): EofficeProposalStatus {
   return status === 'Đã hoàn tất' ? 'Đã hoàn tất' : 'Đang theo dõi';
 }
 
+export function isEmailBacktrackEvent(ev: EofficeTimelineEvent): boolean {
+  const lbl = String(ev?.action_label || '').trim().toLowerCase();
+  return lbl.includes('truy ngược từ email') || lbl.includes('thông báo e-office (email)');
+}
+
 function dedupeAndSortEvents(events: EofficeTimelineEvent[]): EofficeTimelineEvent[] {
   const map = new Map<string, EofficeTimelineEvent>();
   for (const ev of events || []) {
     if (!ev || !ev.event_id) continue;
+    // Chỉ giữ nội dung văn bản gốc từ E-Office, loại bỏ mốc truy ngược từ email
+    if (isEmailBacktrackEvent(ev)) continue;
     if (!map.has(ev.event_id)) {
       map.set(ev.event_id, ev);
     }
@@ -168,9 +175,9 @@ export function mergeProposalThreads(
 }
 
 function readLocalJsonFile(): EofficeProposalThread[] {
-  return readJsonArrayFile<EofficeProposalThread>(EOFFICE_PROPOSALS_FILE, 'eoffice-storage').sort((a, b) =>
-    String(b.last_event_at || '').localeCompare(String(a.last_event_at || ''))
-  );
+  return readJsonArrayFile<EofficeProposalThread>(EOFFICE_PROPOSALS_FILE, 'eoffice-storage')
+    .map((p) => ({ ...p, events: dedupeAndSortEvents(p.events || []) }))
+    .sort((a, b) => String(b.last_event_at || '').localeCompare(String(a.last_event_at || '')));
 }
 
 function writeLocalJsonFileAtomic(proposals: EofficeProposalThread[]): void {

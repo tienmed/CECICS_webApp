@@ -233,6 +233,45 @@ describe('mergeProposalThreads', () => {
     expect(updatedThread.created_at).toBe('2026-12-01T08:00:00+07:00');
     expect(updatedThread.last_event_at).toBe('2026-12-03T14:30:00+07:00');
   });
+
+  it('loại bỏ hoàn toàn các mốc truy ngược từ email, chỉ giữ nội dung văn bản gốc từ E-Office', () => {
+    const existingWithEmail = makeThread({
+      proposal_id: 'eo-thread-email',
+      thread_key: 'doc:4866/KH-TĐHYKPNT',
+      events: [
+        {
+          event_id: 'ev-email-1',
+          timestamp_iso: '2026-12-14T12:55:01+07:00',
+          timestamp_vn: '14/12/2026, 12:55:01',
+          actor_name: 'Phong TCCB',
+          actor_is_cecics: false,
+          action_label: 'Truy ngược từ Email liên quan',
+          content: 'Email thư mời tập huấn không liên quan',
+        },
+        {
+          event_id: 'ev-email-2',
+          timestamp_iso: '2026-12-18T15:57:49+07:00',
+          timestamp_vn: '18/12/2026, 15:57:49',
+          actor_name: 'E-Office PNT',
+          actor_is_cecics: false,
+          action_label: 'Thông báo E-Office (Email)',
+          content: 'Thông báo E-Office qua email',
+        },
+        {
+          event_id: 'ev-eo-orig',
+          timestamp_iso: '2026-12-18T15:56:00+07:00',
+          timestamp_vn: '18/12/2026, 15:56:00',
+          actor_name: 'Văn thư trường',
+          actor_is_cecics: false,
+          action_label: 'Kế hoạch (E-Office)',
+          content: 'Loại văn bản: Kế hoạch\nSố / ký hiệu: 4866/KH-TĐHYKPNT',
+        },
+      ],
+    });
+
+    const merged = mergeProposalThreads([existingWithEmail], []);
+    expect(merged[0].events.map((e) => e.event_id)).toEqual(['ev-eo-orig']);
+  });
 });
 
 describe('API route handlers: /api/eoffice, /api/eoffice/[id], /api/eoffice/ingest', () => {

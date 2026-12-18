@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.2';
+export const APP_VERSION = '0.11.3';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Truy ngược văn bản gốc trực tiếp từ E-Office & loại bỏ mốc email nhiễu tại /hanh-chinh',
+    summary:
+      'Truy ngược trực tiếp metadata và 37 tệp PDF văn bản gốc từ E-Office PNT cho 19 phiếu, loại bỏ hoàn toàn mốc truy ngược từ email và đồng bộ 23/23 phiếu sạch (46 PDF gốc, 0 mốc email) lên Google Sheets Production.',
+    highlights: [
+      {
+        icon: '📄',
+        title: 'Chỉ hiển thị nội dung văn bản gốc từ E-Office (23 phiếu, 46 PDF gốc)',
+        description:
+          'Bóc tách trực tiếp Loại văn bản, Số ký hiệu, Ngày ban hành, Đơn vị soạn thảo, Người ký và PDF gốc (File VB / File đính kèm / Dự thảo) từ E-Office; tự động lọc bỏ vĩnh viễn các mốc email truy ngược.',
+        href: '/hanh-chinh',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.2',
     releasedAt: '18/12/2026',
     title: 'Khảo sát sơ bộ luồng đồng bộ văn bản đi từ App lên E-Office (outgoing-composed-document)',
     summary:
