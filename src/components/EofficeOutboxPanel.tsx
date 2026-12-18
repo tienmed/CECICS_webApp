@@ -3,10 +3,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import type { EofficeOutboxItem } from '@/core/eoffice-types';
-import type { EoCatalogs, EoRecipientOption, EoSessionUser } from '@/lib/eoffice-api-client';
+import {
+  eoBrowserFetchCatalogs,
+  eoBrowserFetchRecipients,
+  eoBrowserInsertDraft,
+  eoBrowserLoginWithGoogle,
+  eoBrowserPublishDocument,
+  eoBrowserVerifySession,
+  readStoredEoToken,
+  saveStoredEoToken,
+  type EoCatalogs,
+  type EoRecipientOption,
+  type EoSessionUser,
+} from '@/lib/eoffice-browser-client';
 
 const EO_OUTGOING_URL = 'https://e-office.pnt.edu.vn/app/outgoing-composed-document';
-const MAX_FILE_BYTES = 3 * 1024 * 1024;
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB vì đẩy thẳng từ trình duyệt lên E-Office
 
 function getTodayVnDate(): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -19,6 +31,14 @@ function getTodayVnDate(): string {
   const m = parts.find((p) => p.type === 'month')?.value ?? '01';
   const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
   return `${d}/${m}/${y}`;
+}
+
+function getCurrentVnYear(): number {
+  const y = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+  }).format(new Date());
+  return Number(y) || new Date().getFullYear();
 }
 
 function formatVnDateTime(iso?: string | null): string {
@@ -55,9 +75,10 @@ export default function EofficeOutboxPanel({
   defaultOpenForm = false,
   onPendingCountChange,
 }: EofficeOutboxPanelProps) {
-  // Trạng thái phiên E-Office trên trình duyệt
+  // Phiên E-Office chạy trực tiếp trên trình duyệt người dùng
   const [eoChecking, setEoChecking] = useState(true);
   const [eoConnected, setEoConnected] = useState(false);
+  const [eoToken, setEoToken] = useState('');
   const [eoUser, setEoUser] = useState<EoSessionUser | null>(null);
   const [catalogs, setCatalogs] = useState<EoCatalogs | null>(null);
   const [eoGoogleLoading, setEoGoogleLoading] = useState(false);
@@ -121,47 +142,66 @@ export default function EofficeOutboxPanel({
     });
   }, []);
 
+  const activateWithToken = useCallback(
+    async (tok: string, userObj: EoSessionUser) => {
+      const cat = await eoBrowserFetchCatalogs(tok, getCurrentVnYear());
+      setEoToken(tok);
+      setEoUser(userObj);
+      setEoConnected(true);
+      applyCatalogDefaults(cat);
+    },
+    [applyCatalogDefaults]
+  );
+
   const checkEoSession = useCallback(async () => {
     setEoChecking(true);
     setEoAuthError(null);
     try {
-      const res = await fetch('/api/eoffice/session', { cache: 'no-store' });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        connected?: boolean;
-        expired?: boolean;
-        eoUser?: EoSessionUser;
-        catalogs?: EoCatalogs;
-        error?: string;
-      };
-      if (data.connected && data.eoUser) {
-        setEoConnected(true);
-        setEoUser(data.eoUser);
-        applyCatalogDefaults(data.catalogs ?? null);
-      } else {
-        setEoConnected(false);
-        setEoUser(null);
-        setCatalogs(null);
-        if (data.expired) {
-          setEoAuthError('Phiên đăng nhập E-Office đã hết hạn. Vui lòng đăng nhập lại.');
-        } else if (data.error) {
-          setEoAuthError(data.error);
+      // 1. Kiểm tra token EO đã lưu sẵn trên trình duyệt này
+      const saved = readStoredEoToken();
+      if (saved) {
+        const verified = await eoBrowserVerifySession(saved);
+        if (verified.ok) {
+          await activateWithToken(saved, verified.user);
+          return;
         }
+        saveStoredEoToken('');
       }
+
+      // 2. Tự động lấy Google access_token từ phiên đăng nhập Google hiện tại trên trình duyệt
+      const tokRes = await fetch('/api/eoffice/session', { cache: 'no-store' });
+      const tokData = (await tokRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        googleAccessToken?: string | null;
+      };
+      if (tokRes.ok && tokData.googleAccessToken) {
+        const loginRes = await eoBrowserLoginWithGoogle(tokData.googleAccessToken);
+        if (loginRes.ok) {
+          await activateWithToken(loginRes.token, loginRes.user);
+          return;
+        }
+        setEoAuthError(loginRes.error);
+      }
+
+      setEoConnected(false);
+      setEoToken('');
+      setEoUser(null);
+      setCatalogs(null);
     } catch {
       setEoConnected(false);
+      setEoAuthError(
+        'Trình duyệt không kết nối được tới eofficeapi.pnt.edu.vn. Vui lòng kiểm tra kết nối mạng tới E-Office PNT.'
+      );
     } finally {
       setEoChecking(false);
     }
-  }, [applyCatalogDefaults]);
+  }, [activateWithToken]);
 
   const fetchSyncedDocs = useCallback(async () => {
     setLoadingList(true);
     setListError(null);
     try {
-      const res = await fetch('/api/eoffice/outbox', {
-        cache: 'no-store',
-      });
+      const res = await fetch('/api/eoffice/outbox', { cache: 'no-store' });
       const data = (await res.json()) as {
         ok?: boolean;
         items?: EofficeOutboxItem[];
@@ -184,6 +224,162 @@ export default function EofficeOutboxPanel({
     }
   }, [onPendingCountChange]);
 
+  useEffect(() => {
+    void checkEoSession();
+    void fetchSyncedDocs();
+  }, [checkEoSession, fetchSyncedDocs]);
+
+  const handleEoGoogleLogin = async () => {
+    setEoAuthError(null);
+    setEoGoogleLoading(true);
+    try {
+      const tokRes = await fetch('/api/eoffice/session', { cache: 'no-store' });
+      const tokData = (await tokRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        googleAccessToken?: string | null;
+      };
+
+      if (tokRes.ok && tokData.googleAccessToken) {
+        const loginRes = await eoBrowserLoginWithGoogle(tokData.googleAccessToken);
+        if (loginRes.ok) {
+          await activateWithToken(loginRes.token, loginRes.user);
+          setFeedback({
+            type: 'success',
+            text: `Đã kích hoạt & lưu phiên E-Office bằng Google cho ${loginRes.user.fullName} trên trình duyệt này.`,
+          });
+          return;
+        }
+      }
+
+      // Nếu chưa có Google access_token mới hoặc cần chọn đúng tài khoản cecics@pnt.edu.vn -> chuyển OAuth Google
+      await signIn(
+        'google',
+        { callbackUrl: '/hanh-chinh?tab=van-ban-di' },
+        { login_hint: 'cecics@pnt.edu.vn' }
+      );
+    } catch (err) {
+      setEoAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể kết nối trực tiếp tới eofficeapi.pnt.edu.vn từ trình duyệt này.'
+      );
+    } finally {
+      setEoGoogleLoading(false);
+    }
+  };
+
+  const handleEoLogout = () => {
+    saveStoredEoToken('');
+    setEoConnected(false);
+    setEoToken('');
+    setEoUser(null);
+    setCatalogs(null);
+    setEoRecipients([]);
+  };
+
+  const handlePushDirect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    if (!eoConnected || !eoToken) {
+      setFeedback({
+        type: 'error',
+        text: 'Vui lòng bấm nút Google ở khung trên để kích hoạt phiên E-Office trước khi đẩy phiếu.',
+      });
+      return;
+    }
+    if (title.trim().length < 3) {
+      setFeedback({ type: 'error', text: 'Vui lòng nhập Trích yếu tối thiểu 3 ký tự.' });
+      return;
+    }
+    if (!bookId || !docTypeId) {
+      setFeedback({ type: 'error', text: 'Vui lòng chọn Sổ văn bản và Loại văn bản.' });
+      return;
+    }
+    if (selectedFile && selectedFile.size > MAX_FILE_BYTES) {
+      setFeedback({ type: 'error', text: 'Tệp đính kèm vượt quá giới hạn tối đa 10 MB.' });
+      return;
+    }
+
+    const chosenBook = catalogs?.books.find((b) => b.id === bookId);
+    const chosenType = catalogs?.docTypes.find((t) => t.id === docTypeId);
+
+    setSubmitting(true);
+    try {
+      // 1. Gọi thẳng từ trình duyệt lên https://eofficeapi.pnt.edu.vn/api/v1/VanBanDis/Insert
+      const eoRes = await eoBrowserInsertDraft(eoToken, {
+        year: getCurrentVnYear(),
+        bookId,
+        bookName: chosenBook?.name || bookId,
+        docTypeId,
+        docTypeName: chosenType?.name || docTypeId,
+        docNumber: docNumber.trim() || undefined,
+        title: title.trim(),
+        signDateVn: signDate.trim() || undefined,
+        donViId: chosenBook?.donViId || eoUser?.donViId,
+        donViSoan: chosenBook?.tenDonVi || eoUser?.tenDonVi,
+        recipientsNote: recipientsNote.trim() || undefined,
+        notes: notes.trim() || undefined,
+        secretCode: catalogs?.defaultSecretCode,
+        urgencyCode: catalogs?.defaultUrgencyCode,
+        file: selectedFile,
+      });
+
+      if (!eoRes.ok) {
+        if (eoRes.expired) {
+          handleEoLogout();
+          setEoAuthError(eoRes.error);
+        }
+        setFeedback({ type: 'error', text: eoRes.error });
+        return;
+      }
+
+      // 2. CHỈ KHI E-Office đã trả về vbId thật -> ghi nhận bản ghi đã có trên EO vào Google Sheets của App
+      const recRes = await fetch('/api/eoffice/outbox/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          book_name: chosenBook?.name || bookId,
+          doc_type: chosenType?.name || docTypeId,
+          sign_date: signDate.trim() || undefined,
+          recipients_note: recipientsNote.trim() || undefined,
+          notes: notes.trim() || undefined,
+          attachment_filename: selectedFile?.name,
+          attachment_mime: selectedFile?.type || undefined,
+          attachment_size: selectedFile?.size,
+          eo_doc_number: eoRes.data.soKyHieu,
+          eo_response_id: eoRes.data.vbId,
+          eo_detail_url: eoRes.data.detailUrl,
+          eo_message: eoRes.data.rawMessage,
+        }),
+      });
+      const recData = (await recRes.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+
+      setTitle('');
+      setDocNumber('');
+      setRecipientsNote('');
+      setNotes('');
+      setSelectedFile(null);
+      setFileInputKey((k) => k + 1);
+      setFeedback({
+        type: 'success',
+        text: recData.ok
+          ? `Đã lưu Nháp thành công trực tiếp trên E-Office${eoRes.data.soKyHieu ? ` (Số: ${eoRes.data.soKyHieu})` : ''}!`
+          : `Đã lưu Nháp trên E-Office (vbId=${eoRes.data.vbId}), nhưng ghi lịch sử về App bị lỗi: ${recData.error || 'Không xác định'}`,
+        detailUrl: eoRes.data.detailUrl,
+      });
+      await fetchSyncedDocs();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Không thể đẩy phiếu lên E-Office.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const openPublishModal = async (item: EofficeOutboxItem) => {
     setPublishTarget(item);
     setPublishError(null);
@@ -192,31 +388,21 @@ export default function EofficeOutboxPanel({
     setPublishRole(1);
     setPublishMessage('');
 
-    if (!eoConnected) {
-      setPublishError('Vui lòng đăng nhập phiên E-Office ở khung phía trên trước khi lưu hành.');
+    if (!eoConnected || !eoToken) {
+      setPublishError('Vui lòng bấm nút Google ở khung trên để kích hoạt phiên E-Office trước khi lưu hành.');
       return;
     }
-
     if (eoRecipients.length > 0) return;
+
     setLoadingRecipients(true);
     try {
-      const res = await fetch('/api/eoffice/publish', { cache: 'no-store' });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        recipients?: EoRecipientOption[];
-        error?: string;
-      };
-      if (res.status === 401 && data.code === 'EO_SESSION_REQUIRED') {
-        setEoConnected(false);
-        setEoUser(null);
-        setPublishError(data.error || 'Phiên E-Office đã hết hạn. Vui lòng đăng nhập lại.');
+      const res = await eoBrowserFetchRecipients(eoToken);
+      if (!res.ok) {
+        if (res.expired) handleEoLogout();
+        setPublishError(res.error);
         return;
       }
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || `Không thể tải danh sách người nhận (HTTP ${res.status})`);
-      }
-      setEoRecipients(data.recipients || []);
+      setEoRecipients(res.recipients);
     } catch (err) {
       setPublishError(err instanceof Error ? err.message : 'Lỗi tải danh sách người nhận.');
     } finally {
@@ -226,7 +412,7 @@ export default function EofficeOutboxPanel({
 
   const handleConfirmPublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!publishTarget || !publishTarget.eo_response_id) return;
+    if (!publishTarget || !publishTarget.eo_response_id || !eoToken) return;
     setPublishError(null);
 
     if (selectedRecipientKeys.length === 0) {
@@ -246,36 +432,36 @@ export default function EofficeOutboxPanel({
 
     setPublishing(true);
     try {
-      const res = await fetch('/api/eoffice/publish', {
-        method: 'POST',
+      const pubRes = await eoBrowserPublishDocument(eoToken, {
+        vbId: publishTarget.eo_response_id,
+        donViNguoiTaoViecId: eoUser?.donViId,
+        donViNguoiTaoViec: eoUser?.tenDonVi,
+        noiDung: publishMessage.trim() || undefined,
+        recipients: chosenRecipients,
+      });
+
+      if (!pubRes.ok) {
+        if (pubRes.expired) handleEoLogout();
+        setPublishError(pubRes.error);
+        return;
+      }
+
+      // Cập nhật trạng thái Đã lưu hành vào Google Sheets của App
+      await fetch('/api/eoffice/outbox', {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           outbox_id: publishTarget.outbox_id,
-          vb_id: publishTarget.eo_response_id,
-          noi_dung: publishMessage.trim() || undefined,
-          recipients: chosenRecipients,
+          status: 'published_on_eo',
+          eo_message: pubRes.message,
+          pushed_at: new Date().toISOString(),
         }),
       });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        message?: string;
-        error?: string;
-      };
-      if (res.status === 401 && data.code === 'EO_SESSION_REQUIRED') {
-        setEoConnected(false);
-        setEoUser(null);
-        setPublishError(data.error || 'Phiên E-Office đã hết hạn. Vui lòng đăng nhập lại.');
-        return;
-      }
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || `Lưu hành thất bại (HTTP ${res.status})`);
-      }
 
       setPublishTarget(null);
       setFeedback({
         type: 'success',
-        text: data.message || 'Đã lưu hành (phát hành) văn bản thành công trên E-Office!',
+        text: pubRes.message,
         detailUrl: publishTarget.eo_detail_url,
       });
       await fetchSyncedDocs();
@@ -286,171 +472,15 @@ export default function EofficeOutboxPanel({
     }
   };
 
-  useEffect(() => {
-    void checkEoSession();
-    void fetchSyncedDocs();
-  }, [checkEoSession, fetchSyncedDocs]);
-
-  const handleEoGoogleLogin = async () => {
-    setEoAuthError(null);
-    setEoGoogleLoading(true);
-    try {
-      const res = await fetch('/api/eoffice/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'google' }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        eoUser?: EoSessionUser;
-        catalogs?: EoCatalogs;
-        error?: string;
-      };
-      if (res.status === 401 && data.code === 'GOOGLE_REAUTH_REQUIRED') {
-        await signIn(
-          'google',
-          { callbackUrl: '/hanh-chinh?tab=van-ban-di' },
-          { login_hint: 'cecics@pnt.edu.vn' }
-        );
-        return;
-      }
-      if (!res.ok || !data.ok || !data.eoUser) {
-        throw new Error(data.error || `Đăng nhập E-Office bằng Google thất bại (HTTP ${res.status}).`);
-      }
-
-      setEoConnected(true);
-      setEoUser(data.eoUser);
-      applyCatalogDefaults(data.catalogs ?? null);
-      setFeedback({
-        type: 'success',
-        text: `Đã kích hoạt & lưu phiên E-Office bằng Google cho ${data.eoUser.fullName} trên trình duyệt này.`,
-      });
-    } catch (err) {
-      setEoAuthError(
-        err instanceof Error ? err.message : 'Không thể kích hoạt phiên E-Office bằng Google.'
-      );
-    } finally {
-      setEoGoogleLoading(false);
-    }
-  };
-
-  const handleEoLogout = async () => {
-    try {
-      await fetch('/api/eoffice/session', { method: 'DELETE' });
-    } finally {
-      setEoConnected(false);
-      setEoUser(null);
-      setCatalogs(null);
-    }
-  };
-
-  const handlePushDirect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-
-    if (!eoConnected) {
-      setFeedback({
-        type: 'error',
-        text: 'Vui lòng đăng nhập tạo phiên E-Office ở khung phía trên trước khi đẩy phiếu.',
-      });
-      return;
-    }
-    if (title.trim().length < 3) {
-      setFeedback({ type: 'error', text: 'Vui lòng nhập Trích yếu tối thiểu 3 ký tự.' });
-      return;
-    }
-    if (!bookId || !docTypeId) {
-      setFeedback({ type: 'error', text: 'Vui lòng chọn Sổ văn bản và Loại văn bản.' });
-      return;
-    }
-    if (selectedFile && selectedFile.size > MAX_FILE_BYTES) {
-      setFeedback({ type: 'error', text: 'Tệp đính kèm vượt quá giới hạn tối đa 3 MB.' });
-      return;
-    }
-
-    const chosenBook = catalogs?.books.find((b) => b.id === bookId);
-    const chosenType = catalogs?.docTypes.find((t) => t.id === docTypeId);
-
-    setSubmitting(true);
-    try {
-      const formData = new FormData();
-      formData.append('title', title.trim());
-      formData.append('book_id', bookId);
-      formData.append('book_name', chosenBook?.name || bookId);
-      formData.append('doc_type_id', docTypeId);
-      formData.append('doc_type_name', chosenType?.name || docTypeId);
-      if (docNumber.trim()) formData.append('doc_number', docNumber.trim());
-      if (signDate.trim()) formData.append('sign_date', signDate.trim());
-      if (chosenBook?.donViId || eoUser?.donViId) {
-        formData.append('don_vi_id', chosenBook?.donViId || eoUser?.donViId || '');
-      }
-      if (chosenBook?.tenDonVi || eoUser?.tenDonVi) {
-        formData.append('don_vi_soan', chosenBook?.tenDonVi || eoUser?.tenDonVi || '');
-      }
-      if (recipientsNote.trim()) formData.append('recipients_note', recipientsNote.trim());
-      if (notes.trim()) formData.append('notes', notes.trim());
-      if (catalogs?.defaultSecretCode) formData.append('secret_code', catalogs.defaultSecretCode);
-      if (catalogs?.defaultUrgencyCode) formData.append('urgency_code', catalogs.defaultUrgencyCode);
-      if (selectedFile) formData.append('file', selectedFile, selectedFile.name);
-
-      const res = await fetch('/api/eoffice/push-direct', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        item?: EofficeOutboxItem;
-        error?: string;
-      };
-
-      if (res.status === 401 && data.code === 'EO_SESSION_REQUIRED') {
-        setEoConnected(false);
-        setEoUser(null);
-        setEoAuthError(data.error || 'Phiên E-Office đã hết hạn. Vui lòng đăng nhập lại.');
-        setFeedback({
-          type: 'error',
-          text: 'Phiên E-Office đã hết hạn — biểu mẫu của bạn vẫn được giữ nguyên, hãy đăng nhập lại ở khung trên rồi bấm đẩy lại.',
-        });
-        return;
-      }
-
-      if (!res.ok || !data.ok || !data.item) {
-        throw new Error(data.error || `Đẩy phiếu lên E-Office thất bại (HTTP ${res.status}).`);
-      }
-
-      setTitle('');
-      setDocNumber('');
-      setRecipientsNote('');
-      setNotes('');
-      setSelectedFile(null);
-      setFileInputKey((k) => k + 1);
-      setFeedback({
-        type: 'success',
-        text: `Đã lưu Nháp thành công trực tiếp trên E-Office${data.item.eo_doc_number ? ` (Số: ${data.item.eo_doc_number})` : ''}!`,
-        detailUrl: data.item.eo_detail_url,
-      });
-      await fetchSyncedDocs();
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Không thể đẩy phiếu lên E-Office.',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div className="space-y-4">
-      {/* Khung trạng thái & tạo phiên đăng nhập E-Office ngay trên trình duyệt */}
+      {/* Khung trạng thái & kích hoạt phiên E-Office trực tiếp từ trình duyệt bằng Google */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                Đẩy thẳng Văn bản đi lên E-Office (Lưu Nháp · Chạy trên mọi trình duyệt)
+                Đẩy thẳng Văn bản đi lên E-Office (Lưu Nháp · Trực tiếp từ trình duyệt)
               </h2>
               {eoChecking ? (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
@@ -467,7 +497,7 @@ export default function EofficeOutboxPanel({
               )}
             </div>
             <p className="text-xs text-slate-600">
-              Phiếu được đẩy trực tiếp sang{' '}
+              Trình duyệt đẩy trực tiếp sang{' '}
               <a
                 href={EO_OUTGOING_URL}
                 target="_blank"
@@ -476,7 +506,7 @@ export default function EofficeOutboxPanel({
               >
                 outgoing-composed-document
               </a>{' '}
-              (chỉ <strong>Lưu Nháp</strong>, không phát hành). App <strong>chỉ ghi nhận</strong> các phiếu đã lưu thành công trên E-Office.
+              (Lưu Nháp hoặc chủ động bấm <strong>Lưu hành</strong>). App <strong>chỉ ghi nhận</strong> các phiếu đã có thật trên E-Office.
             </p>
           </div>
 
@@ -484,7 +514,7 @@ export default function EofficeOutboxPanel({
             {eoConnected && (
               <button
                 type="button"
-                onClick={() => void handleEoLogout()}
+                onClick={handleEoLogout}
                 className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50"
               >
                 Đăng xuất phiên EO
@@ -514,7 +544,7 @@ export default function EofficeOutboxPanel({
           </div>
         </div>
 
-        {/* Kích hoạt phiên E-Office ngay trên trình duyệt bằng Google (@pnt.edu.vn) */}
+        {/* Kích hoạt phiên E-Office bằng tài khoản Google duy nhất */}
         {!eoChecking && !eoConnected && (
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
             <div className="text-xs sm:text-sm font-semibold text-amber-950">
@@ -578,7 +608,7 @@ export default function EofficeOutboxPanel({
               <p className="text-xs text-slate-500 mt-0.5">
                 {eoConnected
                   ? `Đang dùng danh mục Sổ & Loại văn bản thật từ tài khoản ${eoUser?.fullName} (${eoUser?.tenDonVi}).`
-                  : 'Hãy đăng nhập phiên E-Office ở khung phía trên để nạp danh sách Sổ văn bản và đẩy thẳng lên EO.'}
+                  : 'Hãy bấm nút Google ở khung phía trên để nạp danh sách Sổ văn bản và đẩy thẳng lên EO.'}
               </p>
             </div>
           </div>
@@ -710,7 +740,7 @@ export default function EofficeOutboxPanel({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Đính kèm tệp văn bản đi (PDF / Word / Excel / Ảnh, tối đa 3 MB)
+                Đính kèm tệp văn bản đi (PDF / Word / Excel / Ảnh, tối đa 10 MB)
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -722,7 +752,7 @@ export default function EofficeOutboxPanel({
                     if (f && f.size > MAX_FILE_BYTES) {
                       setFeedback({
                         type: 'error',
-                        text: `Tệp "${f.name}" (${formatBytes(f.size)}) vượt quá giới hạn 3 MB.`,
+                        text: `Tệp "${f.name}" (${formatBytes(f.size)}) vượt quá giới hạn 10 MB.`,
                       });
                       setSelectedFile(null);
                       setFileInputKey((k) => k + 1);
@@ -811,7 +841,7 @@ export default function EofficeOutboxPanel({
               Chưa có văn bản đi nào được đẩy lên E-Office.
             </p>
             <p className="text-xs text-slate-500">
-              Đăng nhập phiên E-Office ở khung trên và bấm <strong>Đẩy thẳng lên E-Office (Lưu Nháp)</strong> — chỉ những phiếu đã lưu thành công trên EO mới xuất hiện tại đây.
+              Kích hoạt phiên Google ở khung trên và bấm <strong>Đẩy thẳng lên E-Office (Lưu Nháp)</strong> — chỉ những phiếu đã lưu thành công trên EO mới xuất hiện tại đây.
             </p>
           </div>
         ) : (

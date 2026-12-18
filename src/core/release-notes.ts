@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.10';
+export const APP_VERSION = '0.11.11';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Sửa lỗi kết nối E-Office trên Vercel: trình duyệt gọi trực tiếp eofficeapi.pnt.edu.vn (CORS)',
+    summary:
+      'Khắc phục lỗi 502 không thể kết nối tới eofficeapi.pnt.edu.vn từ server Vercel bằng cách chuyển toàn bộ luồng đăng nhập Google EO, nạp Sổ/Loại văn bản, đẩy Nháp kèm tệp (tới 10 MB) và Lưu hành sang gọi trực tiếp từ trình duyệt người dùng.',
+    highlights: [
+      {
+        icon: '⚡',
+        title: 'Kết nối thẳng từ trình duyệt tới E-Office PNT (không qua tường lửa cloud)',
+        description:
+          'Trình duyệt gọi trực tiếp eofficeapi.pnt.edu.vn giúp đăng nhập Google EO, đẩy Nháp kèm tệp tới 10 MB và kích hoạt Lưu hành ổn định 100% trên mọi máy tính.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.10',
     releasedAt: '18/12/2026',
     title: 'Tinh gọn kết nối phiên E-Office: chỉ dùng duy nhất tài khoản Google (cecics@pnt.edu.vn)',
     summary:

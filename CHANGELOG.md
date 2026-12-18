@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.11] - 18/12/2026, 18:24:00 (GMT+7)
+
+### Fixed & Improved
+- **Khắc phục triệt để lỗi `Không thể kết nối tới máy chủ đăng nhập E-Office PNT (eofficeapi.pnt.edu.vn)` trên Vercel Production** (`src/lib/eoffice-browser-client.ts`, `src/app/api/eoffice/session/route.ts`, `src/app/api/eoffice/outbox/record/route.ts`, `src/components/EofficeOutboxPanel.tsx`):
+  - Nguyên nhân gốc: Máy chủ Vercel chạy ở data center nước ngoài nên bị tường lửa/chuỗi chứng chỉ TLS của `eofficeapi.pnt.edu.vn` từ chối kết nối (HTTP 502), trong khi `eofficeapi.pnt.edu.vn/api/v1/*` cho phép CORS trực tiếp từ trình duyệt người dùng (`Access-Control-Allow-Origin: *`).
+  - Chuyển toàn bộ lời gọi `Authentication/LoginGoogle`, `Authentication/verify`, `SoVanBans/GetAll`, `LoaiVanBans/GetAll`, `VanBanDis/Insert` (hỗ trợ tệp đính kèm lên tới 10 MB), `DonVis/GetDepartmentAndUser` và `CongViecs/Insert` sang **gọi trực tiếp từ trình duyệt người dùng** bằng `src/lib/eoffice-browser-client.ts`.
+  - Backend Vercel chỉ cấp Google OAuth `access_token` của phiên đăng nhập hiện tại (`GET /api/eoffice/session`) và ghi nhận lịch sử các phiếu đã có `vbId` thật trên E-Office (`POST /api/eoffice/outbox/record`).
+- **Kiểm thử & Xác minh**: Vitest (`17/17 PASS`), `tsc --noEmit` (0 lỗi), Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.10] - 18/12/2026, 18:17:00 (GMT+7)
 
 ### Removed & Simplified
