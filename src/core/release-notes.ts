@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.9';
+export const APP_VERSION = '0.11.10';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Tinh gọn kết nối phiên E-Office: chỉ dùng duy nhất tài khoản Google (cecics@pnt.edu.vn)',
+    summary:
+      'Gỡ bỏ hoàn toàn mục đăng nhập dự phòng bằng tài khoản/mật khẩu E-Office trên /hanh-chinh?tab=van-ban-di và API /api/eoffice/session, chỉ giữ duy nhất luồng đăng nhập Google.',
+    highlights: [
+      {
+        icon: '🔑',
+        title: 'Chỉ giữ duy nhất đăng nhập Google cho E-Office',
+        description:
+          'Giao diện kết nối phiên E-Office gọn gàng chỉ còn 1 nút Google (cecics@pnt.edu.vn), loại bỏ hoàn toàn ô nhập mật khẩu E-Office.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.9',
     releasedAt: '18/12/2026',
     title: 'Kích hoạt & lưu phiên đăng nhập E-Office PNT ngay trên trình duyệt bằng tài khoản Google (@pnt.edu.vn)',
     summary:

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.11.10] - 18/12/2026, 18:17:00 (GMT+7)
+
+### Removed & Simplified
+- **Gỡ bỏ hoàn toàn phương án đăng nhập tài khoản/mật khẩu E-Office, chỉ giữ duy nhất đăng nhập bằng Google (`cecics@pnt.edu.vn`)** (`src/components/EofficeOutboxPanel.tsx`, `src/app/api/eoffice/session/route.ts`):
+  - Xóa form dự phòng nhập username/password E-Office khỏi `/hanh-chinh?tab=van-ban-di` và tinh gọn `POST /api/eoffice/session` chỉ xác thực qua Google OAuth.
+- **Kiểm thử & Xác minh**: Vitest (`17/17 PASS`), `tsc --noEmit` (0 lỗi), Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.9] - 18/12/2026, 18:08:00 (GMT+7)
 
 ### Added & Improved

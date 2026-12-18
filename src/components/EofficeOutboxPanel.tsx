@@ -60,9 +60,6 @@ export default function EofficeOutboxPanel({
   const [eoConnected, setEoConnected] = useState(false);
   const [eoUser, setEoUser] = useState<EoSessionUser | null>(null);
   const [catalogs, setCatalogs] = useState<EoCatalogs | null>(null);
-  const [eoUsername, setEoUsername] = useState('');
-  const [eoPassword, setEoPassword] = useState('');
-  const [eoLoggingIn, setEoLoggingIn] = useState(false);
   const [eoGoogleLoading, setEoGoogleLoading] = useState(false);
   const [eoAuthError, setEoAuthError] = useState<string | null>(null);
 
@@ -338,46 +335,6 @@ export default function EofficeOutboxPanel({
     }
   };
 
-  const handleEoLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setEoAuthError(null);
-    if (!eoUsername.trim() || !eoPassword) {
-      setEoAuthError('Vui lòng nhập đầy đủ tài khoản và mật khẩu E-Office.');
-      return;
-    }
-
-    setEoLoggingIn(true);
-    try {
-      const res = await fetch('/api/eoffice/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: eoUsername.trim(), password: eoPassword }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        eoUser?: EoSessionUser;
-        catalogs?: EoCatalogs;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.eoUser) {
-        throw new Error(data.error || `Đăng nhập E-Office thất bại (HTTP ${res.status}).`);
-      }
-
-      setEoPassword('');
-      setEoConnected(true);
-      setEoUser(data.eoUser);
-      applyCatalogDefaults(data.catalogs ?? null);
-      setFeedback({
-        type: 'success',
-        text: `Đã tạo và lưu phiên đăng nhập E-Office cho ${data.eoUser.fullName} trên trình duyệt này.`,
-      });
-    } catch (err) {
-      setEoAuthError(err instanceof Error ? err.message : 'Không thể đăng nhập E-Office.');
-    } finally {
-      setEoLoggingIn(false);
-    }
-  };
-
   const handleEoLogout = async () => {
     try {
       await fetch('/api/eoffice/session', { method: 'DELETE' });
@@ -575,7 +532,7 @@ export default function EofficeOutboxPanel({
               <button
                 type="button"
                 onClick={() => void handleEoGoogleLogin()}
-                disabled={eoGoogleLoading || eoLoggingIn}
+                disabled={eoGoogleLoading}
                 className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg bg-white border border-slate-300 shadow-xs text-slate-800 text-sm font-semibold hover:bg-slate-50 hover:border-indigo-400 disabled:opacity-50 transition-all"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -603,53 +560,6 @@ export default function EofficeOutboxPanel({
                 </span>
               </button>
             </div>
-
-            <details className="pt-1">
-              <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900 select-none">
-                Hoặc đăng nhập bằng tài khoản / mật khẩu E-Office (dự phòng)
-              </summary>
-              <form
-                onSubmit={handleEoLogin}
-                className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
-              >
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tài khoản E-Office
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoComplete="username"
-                    value={eoUsername}
-                    onChange={(e) => setEoUsername(e.target.value)}
-                    placeholder="VD: cecics hoặc tên đăng nhập EO"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Mật khẩu E-Office
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={eoPassword}
-                    onChange={(e) => setEoPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu E-Office"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={eoLoggingIn || eoGoogleLoading}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
-                >
-                  <span>{eoLoggingIn ? '⏳' : '🔐'}</span>
-                  <span>{eoLoggingIn ? 'Đang xác thực...' : 'Đăng nhập EO'}</span>
-                </button>
-              </form>
-            </details>
           </div>
         )}
       </div>

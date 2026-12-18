@@ -1,26 +1,13 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { getCurrentUser, getGoogleAccessTokenFromSession } from '@/lib/auth';
 import { canAccessAdminEoffice } from '@/core/permissions';
 import {
   EOFFICE_SESSION_COOKIE,
   eoFetchCatalogs,
-  eoLogin,
   eoLoginWithGoogle,
   eoVerifySession,
 } from '@/lib/eoffice-api-client';
-
-const postSessionSchema = z.union([
-  z.object({
-    mode: z.literal('google'),
-  }),
-  z.object({
-    mode: z.literal('credentials').optional(),
-    username: z.string().trim().min(1, 'Vui lòng nhập tài khoản E-Office').max(120),
-    password: z.string().min(1, 'Vui lòng nhập mật khẩu E-Office').max(200),
-  }),
-]);
 
 function getCurrentVnYear(): number {
   const y = new Intl.DateTimeFormat('en-GB', {
@@ -131,56 +118,24 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST() {
   const auth = await requireAdminEoffice();
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ ok: false, error: 'Dữ liệu đăng nhập không hợp lệ' }, { status: 400 });
-  }
-
-  const parsed = postSessionSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { ok: false, error: 'Thông tin kích hoạt phiên E-Office không hợp lệ.' },
-      { status: 400 }
-    );
-  }
-
-  try {
-    if (parsed.data.mode === 'google') {
-      const googleToken = await getGoogleAccessTokenFromSession();
-      if (!googleToken) {
-        return NextResponse.json(
-          {
-            ok: false,
-            code: 'GOOGLE_REAUTH_REQUIRED',
-            error: 'Cần xác thực lại tài khoản Google (@pnt.edu.vn) để lấy mã phiên mới cho E-Office.',
-          },
-          { status: 401 }
-        );
-      }
-
-      const loginRes = await eoLoginWithGoogle(googleToken);
-      if (!loginRes.ok) {
-        return NextResponse.json({ ok: false, error: loginRes.error }, { status: 401 });
-      }
-
-      const catalogs = await eoFetchCatalogs(loginRes.token, getCurrentVnYear());
-      const res = NextResponse.json({
-        ok: true,
-        connected: true,
-        eoUser: loginRes.user,
-        catalogs,
-      });
-      setSessionCookie(res, loginRes.token);
-      return res;
+    const googleToken = await getGoogleAccessTokenFromSession();
+    if (!googleToken) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'GOOGLE_REAUTH_REQUIRED',
+          error: 'Cần xác thực lại tài khoản Google (cecics@pnt.edu.vn) để lấy mã phiên mới cho E-Office.',
+        },
+        { status: 401 }
+      );
     }
 
-    const loginRes = await eoLogin(parsed.data.username, parsed.data.password);
+    const loginRes = await eoLoginWithGoogle(googleToken);
     if (!loginRes.ok) {
       return NextResponse.json({ ok: false, error: loginRes.error }, { status: 401 });
     }
@@ -195,7 +150,7 @@ export async function POST(req: Request) {
     setSessionCookie(res, loginRes.token);
     return res;
   } catch (err) {
-    console.error('[POST /api/eoffice/session] Lỗi đăng nhập EO:', err);
+    console.error('[POST /api/eoffice/session] Lỗi đăng nhập EO bằng Google:', err);
     return NextResponse.json(
       {
         ok: false,
