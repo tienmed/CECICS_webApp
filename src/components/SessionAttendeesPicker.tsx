@@ -70,17 +70,14 @@ export function SessionAttendeesPicker({
       list.push({ user: u, email, inDefault });
     }
 
-    // Ưu tiên đưa người đã chọn và người chưa có trong mặc định lên đầu danh sách
+    // Giữ thứ tự cố định khi tick chọn nhiều thành viên liên tiếp (tránh nhảy dòng/chớp giao diện)
     list.sort((a, b) => {
-      const aSel = selectedSet.has(a.email) ? 0 : 1;
-      const bSel = selectedSet.has(b.email) ? 0 : 1;
-      if (aSel !== bSel) return aSel - bSel;
       if (a.inDefault !== b.inDefault) return a.inDefault ? 1 : -1;
       return a.user.ho_ten.localeCompare(b.user.ho_ten, 'vi');
     });
 
     return list;
-  }, [users, query, isAllCecicsMeeting, primaryUserEmail, selectedSet]);
+  }, [users, query, isAllCecicsMeeting, primaryUserEmail]);
 
   function toggleEmail(email: string) {
     const clean = email.trim().toLowerCase();
@@ -112,7 +109,7 @@ export function SessionAttendeesPicker({
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 min-h-[20px]">
         <label className="block text-xs font-semibold text-slate-700">
           Thành viên tham dự thêm (Attendees Google Calendar)
           {value.length > 0 && (
@@ -134,39 +131,9 @@ export function SessionAttendeesPicker({
 
       <p className="text-[11px] text-slate-500 leading-snug">
         {isAllCecicsMeeting
-          ? 'Mặc định đã mời 18 nhân sự chính thức CECICS. Chọn hoặc nhập thêm email khách mời / thành viên bổ sung.'
-          : 'Mặc định đã mời Giảng viên / Người chủ trì chính. Chọn hoặc nhập thêm đồng giảng, giám thị hoặc khách mời.'}
+          ? 'Mặc định đã mời 18 nhân sự chính thức CECICS. Tick chọn nhiều thành viên hoặc nhập thêm email bổ sung.'
+          : 'Mặc định đã mời Giảng viên / Người chủ trì chính. Tick chọn nhiều đồng giảng, giám thị hoặc khách mời.'}
       </p>
-
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {value.map((email) => {
-            const matched = emailToUser.get(email.toLowerCase());
-            return (
-              <span
-                key={email}
-                className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-white px-2.5 py-0.5 text-xs text-slate-800 shadow-2xs"
-              >
-                <span className="font-medium">{matched ? matched.ho_ten : email}</span>
-                {matched && <span className="text-[11px] text-slate-500">({email})</span>}
-                {matched?.la_nguoi_ngoai && (
-                  <span className="rounded bg-amber-100 px-1 py-0.2 text-[10px] font-semibold text-amber-800">
-                    Ngoài CECICS
-                  </span>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Xóa ${email}`}
-                  onClick={() => toggleEmail(email)}
-                  className="ml-0.5 rounded-full px-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                >
-                  ×
-                </button>
-              </span>
-            );
-          })}
-        </div>
-      )}
 
       <div className="flex gap-2">
         <input
@@ -239,6 +206,36 @@ export function SessionAttendeesPicker({
           })
         )}
       </div>
+
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {value.map((email) => {
+            const matched = emailToUser.get(email.toLowerCase());
+            return (
+              <span
+                key={email}
+                className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-white px-2.5 py-0.5 text-xs text-slate-800 shadow-2xs"
+              >
+                <span className="font-medium">{matched ? matched.ho_ten : email}</span>
+                {matched && <span className="text-[11px] text-slate-500">({email})</span>}
+                {matched?.la_nguoi_ngoai && (
+                  <span className="rounded bg-amber-100 px-1 py-0.2 text-[10px] font-semibold text-amber-800">
+                    Ngoài CECICS
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Xóa ${email}`}
+                  onClick={() => toggleEmail(email)}
+                  className="ml-0.5 rounded-full px-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

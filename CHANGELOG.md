@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.10.1] - 18/12/2026, 16:18:00 (GMT+7)
+
+### Fixed
+- **Sửa lỗi chớp/nhảy dòng khi chọn nhiều thành viên tham dự thêm** (`src/components/SessionAttendeesPicker.tsx`, `src/app/(app)/lich-giang/page.tsx`):
+  - Bỏ sắp xếp lại `candidates` theo `selectedSet` mỗi lần tick checkbox để danh sách đứng yên cố định khi tick chọn nhiều thành viên liên tiếp.
+  - Di chuyển vùng thẻ chip đã chọn xuống dưới danh sách checkbox và giữ chiều cao header cố định (`min-h-[20px]`) để loại bỏ hiện tượng giật layout theo chiều dọc.
+  - Chuyển callback `onChange` sang functional state updater `setForm((prev) => ...)` tránh mất lựa chọn do stale closure khi bấm nhanh.
+- **Sửa lỗi bấm Lưu không lưu lại `khach_moi_emails` trên Google Sheets** (`src/lib/sheets.ts`, `src/lib/repository.ts`):
+  - Nguyên nhân gốc: Web App Apps Script đang chạy bản deploy trước v0.10.0 nên bỏ qua trường `khach_moi_emails` và tab `Sessions` trên Google Sheets chưa có cột S (`khach_moi_emails`).
+  - Bổ sung `patchSessionExtraAttendeesInSheets` + `ensureSessionAttendeesPersistedInSheets` ghi dự phòng trực tiếp cột `khach_moi_emails` (tự thêm tiêu đề cột `S1` / mở rộng cột nếu thiếu) qua Google Sheets API v4 mỗi khi GAS chưa trả về đúng danh sách đã lưu (tự động trở thành no-op khi GAS được redeploy bản mới).
+- **Đồng bộ `APP_VERSION` & Release Notes** (`src/core/release-notes.ts`, `VERSION`, `package.json`): Đồng bộ lên `v0.10.1` giúp pass 100% `tests/release-notes.test.ts`.
+- **Quy chuẩn dự án & Toàn cục**: Cập nhật `.agents/rules/gas_calendar_silent_sync_and_time_drift.md` và bổ sung quy tắc giao tiếp tiếng Việt toàn hệ thống `[P0-VIETNAMESE-COMMUNICATION-GLOBAL]` vào `_GLOBAL_RULES`.
+
 ## [v0.10.0] - 18/12/2026, 07:47:00 (GMT+7)
 
 ### Added & Improved

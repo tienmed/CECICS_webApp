@@ -1729,7 +1729,7 @@ export default function SchedulePage() {
           <SessionAttendeesPicker
             users={db.Users}
             value={form.khach_moi_emails}
-            onChange={(emails) => setForm({ ...form, khach_moi_emails: emails })}
+            onChange={(emails) => setForm((prev) => ({ ...prev, khach_moi_emails: emails }))}
             loai={form.loai}
             primaryLecturerId={form.giang_vien_id}
           />

@@ -1,7 +1,8 @@
 import { executeAction, type ActionName } from '@/core/mutations';
+import { normalizeAttendeeEmails } from '@/core/schema';
 import type { DatabaseSnapshot } from '@/core/types';
 import { readLocalDb, withLocalLock } from './local-store';
-import { invalidateSheetsCache, readAllFromSheets } from './sheets';
+import { invalidateSheetsCache, patchSessionExtraAttendeesInSheets, readAllFromSheets } from './sheets';
 import { invokeGasAction } from './gas-client';
 import { dispatchLocalActionEffects } from './action-effects';
 import { hydrateSnapshot } from './storage';
@@ -29,6 +30,52 @@ export async function getSnapshot(bypassCache = false): Promise<DatabaseSnapshot
   return hydrateSnapshot(readLocalDb());
 }
 
+async function ensureSessionAttendeesPersistedInSheets(
+  action: ActionName,
+  payload: Record<string, unknown>,
+  data: unknown
+): Promise<void> {
+  if ((action !== 'updateSession' && action !== 'createSession') || payload.khach_moi_emails === undefined) {
+    return;
+  }
+
+  const expected = normalizeAttendeeEmails(payload.khach_moi_emails);
+  const expectedKey = expected.join(',');
+  const records = (Array.isArray(data) ? data : data && typeof data === 'object' ? [data] : []) as Record<
+    string,
+    unknown
+  >[];
+
+  const missingRecords: { sid: string; rec?: Record<string, unknown> }[] = [];
+  for (const rec of records) {
+    const sid = String(rec.session_id || '').trim();
+    if (!sid) continue;
+    const returnedArr = rec.khach_moi_emails;
+    const alreadyPersisted =
+      Array.isArray(returnedArr) && normalizeAttendeeEmails(returnedArr).join(',') === expectedKey;
+    if (!alreadyPersisted) {
+      missingRecords.push({ sid, rec });
+    }
+  }
+
+  if (missingRecords.length === 0 && action === 'updateSession' && records.length === 0 && payload.session_id) {
+    missingRecords.push({ sid: String(payload.session_id).trim() });
+  }
+
+  if (missingRecords.length === 0) return;
+
+  await patchSessionExtraAttendeesInSheets(
+    missingRecords.map((m) => m.sid),
+    expected
+  );
+
+  for (const m of missingRecords) {
+    if (m.rec) {
+      m.rec.khach_moi_emails = expected;
+    }
+  }
+}
+
 export async function runAction<T = unknown>(
   action: ActionName,
   payload: Record<string, unknown>,
@@ -36,7 +83,9 @@ export async function runAction<T = unknown>(
 ): Promise<T> {
   if (getDataMode() === 'sheets') {
     try {
-      return await invokeGasAction<T>(action, payload, actorEmail);
+      const data = await invokeGasAction<T>(action, payload, actorEmail);
+      await ensureSessionAttendeesPersistedInSheets(action, payload, data);
+      return data;
     } finally {
       invalidateSheetsCache();
     }

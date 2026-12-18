@@ -320,4 +320,59 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
     );
     expect((updated.data as any).khach_moi_emails).toEqual(['khach2@pnt.edu.vn']);
   });
+
+  it('patchSessionExtraAttendeesInSheets: tự bổ sung header cột S và ghi bền vững khach_moi_emails khi GAS chưa redeploy', async () => {
+    const { patchSessionExtraAttendeesInSheets } = await import('../src/lib/sheets');
+    const calls: { url: string; method: string; body?: any }[] = [];
+    const fakeFetch: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method || 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, method, body });
+
+      if (url.includes('values:batchGet')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [['session_id'], ['B-2026-0001'], ['B-2026-0003']] },
+              {
+                values: [[
+                  'session_id', 'loai', 'he', 'hoc_phan', 'bai_giang', 'lop', 'ngay', 'gio_bd', 'gio_kt',
+                  'campus_id', 'giang_vien_id', 'room_id', 'trang_thai', 'calendar_event_id', 'rsvp',
+                  'ghi_chu', 'tao_boi', 'cap_nhat_luc',
+                ]],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('fields=sheets.properties')) {
+        return new Response(
+          JSON.stringify({
+            sheets: [{ properties: { sheetId: 123, title: 'Sessions', gridProperties: { columnCount: 26 } } }],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('values:batchUpdate')) {
+        return new Response(JSON.stringify({ totalUpdatedCells: 2 }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    const ok = await patchSessionExtraAttendeesInSheets(
+      ['B-2026-0003'],
+      ['HUYHQ@pnt.edu.vn', 'tinhntt@pnt.edu.vn', 'cecics@pnt.edu.vn'],
+      { fetchImpl: fakeFetch, token: 'test-token', sheetId: 'sheet-123' }
+    );
+    expect(ok).toBe(true);
+
+    const writeCall = calls.find((c) => c.url.includes('values:batchUpdate'));
+    expect(writeCall).toBeDefined();
+    expect(writeCall?.body?.data).toEqual([
+      { range: 'Sessions!S1', values: [['khach_moi_emails']] },
+      { range: 'Sessions!S3', values: [['huyhq@pnt.edu.vn,tinhntt@pnt.edu.vn']] },
+    ]);
+  });
 });

@@ -14,11 +14,34 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.10.1';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Hoàn thiện chọn nhiều thành viên tham dự (Attendees) & lưu bền vững trên Google Sheets',
+    summary:
+      'Sửa triệt để lỗi chớp/nhảy dòng khi tick chọn nhiều thành viên tham dự thêm trong modal Lịch giảng và bảo đảm lưu bền vững cột khach_moi_emails lên Google Sheets ngay cả khi Apps Script chưa kịp cập nhật.',
+    highlights: [
+      {
+        icon: '✅',
+        title: 'Tick chọn nhiều thành viên mượt mà, không chớp hay nhảy dòng',
+        description:
+          'Giữ cố định thứ tự danh sách khi tick nhiều người liên tiếp, chuyển vùng thẻ chip đã chọn xuống dưới danh sách và dùng cập nhật state an toàn tránh mất lựa chọn khi bấm nhanh.',
+        href: '/lich-giang',
+      },
+      {
+        icon: '💾',
+        title: 'Lưu bền vững danh sách khách mời bổ sung lên Google Sheets',
+        description:
+          'Bổ sung cơ chế ghi dự phòng trực tiếp cột khach_moi_emails qua Google Sheets API v4 (tự tạo tiêu đề cột nếu thiếu) khi Web App Apps Script chưa redeploy schema mới.',
+        href: '/lich-giang',
+      },
+    ],
+  },
+  {
+    version: '0.9.2',
     releasedAt: '17/12/2026',
     title: 'Chuẩn hóa danh sách Kỹ thuật viên (KTV) cụ thể khi gán lịch mô phỏng',
     summary:
