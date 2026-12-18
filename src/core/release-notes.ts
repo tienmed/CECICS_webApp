@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.8';
+export const APP_VERSION = '0.11.9';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Kích hoạt & lưu phiên đăng nhập E-Office PNT ngay trên trình duyệt bằng tài khoản Google (@pnt.edu.vn)',
+    summary:
+      'Cho phép nhân sự kích hoạt phiên E-Office trực tiếp bằng tài khoản Google (@pnt.edu.vn) qua API Authentication/LoginGoogle của E-Office PNT và tự động đồng bộ phiên ngay khi vừa đăng nhập Google vào CECICS WebApp.',
+    highlights: [
+      {
+        icon: '🔑',
+        title: 'Đăng nhập E-Office bằng tài khoản Google (@pnt.edu.vn)',
+        description:
+          'Bấm 1 nút Google trên /hanh-chinh?tab=van-ban-di để kích hoạt và lưu phiên E-Office (HttpOnly cookie) cho các đợt đẩy Nháp & Lưu hành mà không cần nhớ mật khẩu E-Office.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.8',
     releasedAt: '18/12/2026',
     title: 'Nút & Modal kích hoạt Lưu hành (Phát hành) văn bản đi ngay tại /hanh-chinh',
     summary:

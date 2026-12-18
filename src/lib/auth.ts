@@ -59,12 +59,50 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return `/dang-nhap?error=${encodeURIComponent('Không thể kiểm tra danh sách người dùng trên hệ thống.')}`;
       }
     },
-    async session({ session }) {
+    async jwt({ token, account }) {
+      if (account?.provider === 'google' && account.access_token) {
+        token.googleAccessToken = account.access_token;
+        token.googleAccessTokenExpiresAt = account.expires_at ?? Math.floor(Date.now() / 1000) + 3500;
+      }
+      return token;
+    },
+    async session({ session, token }) {
+      // Gắn nội bộ trên server-side để /api/eoffice/session đổi sang phiên E-Office (không render ra HTML)
+      const ext = session as typeof session & {
+        googleAccessToken?: string;
+        googleAccessTokenExpiresAt?: number;
+      };
+      if (typeof token.googleAccessToken === 'string') {
+        ext.googleAccessToken = token.googleAccessToken;
+      }
+      if (typeof token.googleAccessTokenExpiresAt === 'number') {
+        ext.googleAccessTokenExpiresAt = token.googleAccessTokenExpiresAt;
+      }
       return session;
     },
   },
   secret: process.env.AUTH_SECRET || 'cecics-dev-fallback-secret-change-in-prod',
 });
+
+export async function getGoogleAccessTokenFromSession(): Promise<string | null> {
+  try {
+    const session = (await auth()) as
+      | ({
+          googleAccessToken?: string;
+          googleAccessTokenExpiresAt?: number;
+        } & Record<string, unknown>)
+      | null;
+    const token = session?.googleAccessToken?.trim();
+    if (!token) return null;
+    const exp = session?.googleAccessTokenExpiresAt;
+    if (typeof exp === 'number' && exp > 0 && Date.now() / 1000 >= exp - 30) {
+      return null;
+    }
+    return token;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Lấy bản ghi UserRecord hiện tại (từ Google Auth session hoặc Demo cookie khi DEMO_MODE=true).

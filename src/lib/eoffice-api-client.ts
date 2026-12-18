@@ -187,6 +187,66 @@ export async function eoLogin(
   };
 }
 
+export async function eoLoginWithGoogle(
+  googleAccessToken: string
+): Promise<{ ok: true; token: string; user: EoSessionUser } | { ok: false; error: string }> {
+  const cleanToken = googleAccessToken.trim();
+  if (!cleanToken) {
+    return { ok: false, error: 'Thiếu mã xác thực Google (access_token).' };
+  }
+
+  const res = await fetch(
+    `${EOFFICE_API_BASE}/Authentication/LoginGoogle?token=${encodeURIComponent(cleanToken)}`,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'X-Not-Use-Token': 'true',
+      },
+      cache: 'no-store',
+    }
+  );
+  const rawText = await res.text();
+  let json: unknown = null;
+  try {
+    json = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    json = rawText;
+  }
+
+  if (res.status !== 200 || !json || typeof json !== 'object') {
+    const rawStr = typeof json === 'string' ? json : rawText;
+    if (rawStr.includes('#0 - Không tìm được kết quả')) {
+      return {
+        ok: false,
+        error: 'Email Google này chưa được đăng ký tài khoản trên hệ thống E-Office PNT.',
+      };
+    }
+    return {
+      ok: false,
+      error: extractErrorMessage(
+        json,
+        `Đăng nhập E-Office bằng Google thất bại (HTTP ${res.status}).`
+      ),
+    };
+  }
+
+  const data = json as Record<string, unknown>;
+  const token = String(data.Token ?? data.token ?? '').trim();
+  if (!token) {
+    return {
+      ok: false,
+      error: extractErrorMessage(json, 'E-Office không trả về mã phiên đăng nhập cho tài khoản Google này.'),
+    };
+  }
+
+  return {
+    ok: true,
+    token,
+    user: extractUserFromAuthData(data),
+  };
+}
+
 export async function eoVerifySession(
   token: string
 ): Promise<{ ok: true; user: EoSessionUser } | { ok: false; status: number }> {

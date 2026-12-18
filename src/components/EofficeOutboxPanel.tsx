@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { signIn } from 'next-auth/react';
 import type { EofficeOutboxItem } from '@/core/eoffice-types';
 import type { EoCatalogs, EoRecipientOption, EoSessionUser } from '@/lib/eoffice-api-client';
 
@@ -62,6 +63,7 @@ export default function EofficeOutboxPanel({
   const [eoUsername, setEoUsername] = useState('');
   const [eoPassword, setEoPassword] = useState('');
   const [eoLoggingIn, setEoLoggingIn] = useState(false);
+  const [eoGoogleLoading, setEoGoogleLoading] = useState(false);
   const [eoAuthError, setEoAuthError] = useState<string | null>(null);
 
   // Danh sách các phiếu đã tồn tại trên E-Office
@@ -292,6 +294,50 @@ export default function EofficeOutboxPanel({
     void fetchSyncedDocs();
   }, [checkEoSession, fetchSyncedDocs]);
 
+  const handleEoGoogleLogin = async () => {
+    setEoAuthError(null);
+    setEoGoogleLoading(true);
+    try {
+      const res = await fetch('/api/eoffice/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'google' }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        eoUser?: EoSessionUser;
+        catalogs?: EoCatalogs;
+        error?: string;
+      };
+      if (res.status === 401 && data.code === 'GOOGLE_REAUTH_REQUIRED') {
+        await signIn(
+          'google',
+          { callbackUrl: '/hanh-chinh?tab=van-ban-di' },
+          { login_hint: 'cecics@pnt.edu.vn' }
+        );
+        return;
+      }
+      if (!res.ok || !data.ok || !data.eoUser) {
+        throw new Error(data.error || `Đăng nhập E-Office bằng Google thất bại (HTTP ${res.status}).`);
+      }
+
+      setEoConnected(true);
+      setEoUser(data.eoUser);
+      applyCatalogDefaults(data.catalogs ?? null);
+      setFeedback({
+        type: 'success',
+        text: `Đã kích hoạt & lưu phiên E-Office bằng Google cho ${data.eoUser.fullName} trên trình duyệt này.`,
+      });
+    } catch (err) {
+      setEoAuthError(
+        err instanceof Error ? err.message : 'Không thể kích hoạt phiên E-Office bằng Google.'
+      );
+    } finally {
+      setEoGoogleLoading(false);
+    }
+  };
+
   const handleEoLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setEoAuthError(null);
@@ -511,62 +557,100 @@ export default function EofficeOutboxPanel({
           </div>
         </div>
 
-        {/* Form tạo phiên E-Office ngay trên trình duyệt khi chưa có phiên */}
+        {/* Kích hoạt phiên E-Office ngay trên trình duyệt bằng Google (@pnt.edu.vn) */}
         {!eoChecking && !eoConnected && (
-          <form
-            onSubmit={handleEoLogin}
-            className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3"
-          >
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
             <div className="text-xs sm:text-sm font-semibold text-amber-950">
               🔐 Kích hoạt phiên đăng nhập E-Office PNT trên trình duyệt này (lưu phiên cho các đợt đẩy sau)
             </div>
             <p className="text-xs text-amber-900/80">
-              Mật khẩu chỉ dùng 1 lần để xác thực trực tiếp với <code>eofficeapi.pnt.edu.vn</code> và lưu mã phiên bảo mật (<code>HttpOnly</code> cookie) trên trình duyệt của bạn — tuyệt đối không lưu mật khẩu vào cơ sở dữ liệu.
+              Đăng nhập bằng tài khoản <strong>Google (<code>cecics@pnt.edu.vn</code> hoặc <code>@pnt.edu.vn</code>)</strong> — nếu trình duyệt đã đăng nhập sẵn email này, Google sẽ tự nhận diện phiên ngay mà không cần nhập mật khẩu.
             </p>
             {eoAuthError && (
               <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
                 ⚠️ {eoAuthError}
               </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Tài khoản E-Office
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoComplete="username"
-                  value={eoUsername}
-                  onChange={(e) => setEoUsername(e.target.value)}
-                  placeholder="VD: cecics hoặc tên đăng nhập EO"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Mật khẩu E-Office
-                </label>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={eoPassword}
-                  onChange={(e) => setEoPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu E-Office"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 outline-none"
-                />
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
               <button
-                type="submit"
-                disabled={eoLoggingIn}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                type="button"
+                onClick={() => void handleEoGoogleLogin()}
+                disabled={eoGoogleLoading || eoLoggingIn}
+                className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg bg-white border border-slate-300 shadow-xs text-slate-800 text-sm font-semibold hover:bg-slate-50 hover:border-indigo-400 disabled:opacity-50 transition-all"
               >
-                <span>{eoLoggingIn ? '⏳' : '🔐'}</span>
-                <span>{eoLoggingIn ? 'Đang xác thực EO...' : 'Đăng nhập & Lưu phiên EO'}</span>
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+                <span>
+                  {eoGoogleLoading
+                    ? 'Đang kết nối E-Office qua Google...'
+                    : 'Đăng nhập E-Office bằng Google (cecics@pnt.edu.vn)'}
+                </span>
               </button>
             </div>
-          </form>
+
+            <details className="pt-1">
+              <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900 select-none">
+                Hoặc đăng nhập bằng tài khoản / mật khẩu E-Office (dự phòng)
+              </summary>
+              <form
+                onSubmit={handleEoLogin}
+                className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tài khoản E-Office
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={eoUsername}
+                    onChange={(e) => setEoUsername(e.target.value)}
+                    placeholder="VD: cecics hoặc tên đăng nhập EO"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Mật khẩu E-Office
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={eoPassword}
+                    onChange={(e) => setEoPassword(e.target.value)}
+                    placeholder="Nhập mật khẩu E-Office"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={eoLoggingIn || eoGoogleLoading}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <span>{eoLoggingIn ? '⏳' : '🔐'}</span>
+                  <span>{eoLoggingIn ? 'Đang xác thực...' : 'Đăng nhập EO'}</span>
+                </button>
+              </form>
+            </details>
+          </div>
         )}
       </div>
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.9] - 18/12/2026, 18:08:00 (GMT+7)
+
+### Added & Improved
+- **Kích hoạt & lưu phiên E-Office PNT trên trình duyệt bằng tài khoản Google (`@pnt.edu.vn`)** (`src/lib/auth.ts`, `src/lib/eoffice-api-client.ts`, `src/app/api/eoffice/session/route.ts`, `src/components/EofficeOutboxPanel.tsx`):
+  - Lưu `googleAccessToken` trên server-side trong NextAuth v5 JWT callback (`src/lib/auth.ts`, không lộ ra HTML) và bổ sung `eoLoginWithGoogle` gọi trực tiếp `POST https://eofficeapi.pnt.edu.vn/api/v1/Authentication/LoginGoogle?token=...`.
+  - `GET /api/eoffice/session` tự động đổi Google OAuth token đang đăng nhập sang phiên E-Office (`HttpOnly` cookie `cecics_eo_token`); `POST /api/eoffice/session` hỗ trợ `{ mode: 'google' }` hoặc tự kích hoạt `signIn('google')` lấy mã phiên mới.
+  - Cập nhật giao diện `/hanh-chinh?tab=van-ban-di` với nút chính **Đăng nhập E-Office bằng tài khoản Google (@pnt.edu.vn)** và thu gọn đăng nhập tài khoản/mật khẩu thành phương án dự phòng.
+- **Kiểm thử & Xác minh**: Vitest (`17/17 PASS`), `tsc --noEmit` (0 lỗi), Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.8] - 18/12/2026, 17:58:00 (GMT+7)
 
 ### Added & Improved
