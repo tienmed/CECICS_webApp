@@ -416,6 +416,60 @@ export async function enqueueEofficeOutboxItem(
   return { item, storageMode };
 }
 
+export interface RecordSyncedEofficeInput {
+  title: string;
+  book_name: string;
+  doc_type: string;
+  sign_date?: string;
+  recipients_note?: string;
+  notes?: string;
+  attachment_filename?: string;
+  attachment_mime?: string;
+  attachment_size?: number;
+  created_by_name: string;
+  created_by_email: string;
+  eo_doc_number: string;
+  eo_response_id: string;
+  eo_detail_url: string;
+  eo_message: string;
+}
+
+/** Ghi nhận phiếu văn bản đi CHỈ SAU KHI E-Office đã xác nhận lưu thành công (có vbId thật). */
+export async function recordSyncedEofficeDocument(
+  input: RecordSyncedEofficeInput
+): Promise<{ item: EofficeOutboxItem; storageMode: 'local' | 'sheets' }> {
+  const nowIso = new Date().toISOString();
+  const compactDate = nowIso.slice(0, 10).replace(/-/g, '');
+  const shortHex = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const item: EofficeOutboxItem = {
+    outbox_id: `EO-DOC-${compactDate}-${shortHex}`,
+    title: input.title.trim(),
+    book_name: input.book_name.trim(),
+    doc_type: input.doc_type.trim(),
+    doc_number: input.eo_doc_number || undefined,
+    sign_date: input.sign_date?.trim() || undefined,
+    recipients_note: input.recipients_note?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+    attachment_filename: input.attachment_filename?.trim() || undefined,
+    attachment_mime: input.attachment_mime?.trim() || undefined,
+    attachment_size: input.attachment_size,
+    created_by_name: input.created_by_name.trim(),
+    created_by_email: input.created_by_email.trim(),
+    status: 'draft_saved_on_eo',
+    eo_doc_number: input.eo_doc_number.trim(),
+    eo_response_id: input.eo_response_id.trim(),
+    eo_detail_url: input.eo_detail_url.trim(),
+    eo_message: input.eo_message.trim(),
+    created_at: nowIso,
+    updated_at: nowIso,
+    pushed_at: nowIso,
+  };
+
+  const { items: current } = await readEofficeOutbox();
+  const { storageMode } = await saveEofficeOutbox([item, ...current]);
+  return { item, storageMode };
+}
+
 export async function updateEofficeOutboxItem(
   outboxId: string,
   patch: UpdateEofficeOutboxInput

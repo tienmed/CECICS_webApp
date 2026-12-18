@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.6';
+export const APP_VERSION = '0.11.7';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Đẩy thẳng 1-click Văn bản đi (kèm tệp) lên E-Office ngay trên trình duyệt — không cần cài phần mềm',
+    summary:
+      'Cho phép mọi máy tính truy cập CECICS WebApp trên Vercel đăng nhập lưu phiên E-Office trực tiếp trên trình duyệt (HttpOnly cookie), tải danh mục Sổ/Loại văn bản thật và đẩy thẳng Nháp kèm tệp lên E-Office; App chỉ ghi nhận các phiếu đã có thật trên E-Office.',
+    highlights: [
+      {
+        icon: '🚀',
+        title: 'Đẩy thẳng 1-click lên E-Office trên mọi trình duyệt',
+        description:
+          'Đăng nhập E-Office 1 lần ngay tại /hanh-chinh?tab=van-ban-di để lưu phiên cho các lần sau; bấm đẩy là có ngay mã vbId & liên kết mở Nháp trên E-Office mà không cần máy local hay chạy lệnh tay.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.6',
     releasedAt: '18/12/2026',
     title: 'Đính kèm tệp trực tiếp khi tạo phiếu Văn bản đi tại /hanh-chinh & tự động đẩy sang E-Office',
     summary:

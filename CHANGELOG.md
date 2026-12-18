@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.7] - 18/12/2026, 17:48:00 (GMT+7)
+
+### Added & Improved
+- **Đẩy thẳng 1-click Văn bản đi (kèm tệp đính kèm) từ Vercel lên E-Office PNT — chạy trên mọi máy tính chỉ cần trình duyệt web** (`src/lib/eoffice-api-client.ts`, `src/app/api/eoffice/session/route.ts`, `src/app/api/eoffice/push-direct/route.ts`, `src/components/EofficeOutboxPanel.tsx`, `src/lib/eoffice-outbox.ts`):
+  - Bổ sung client REST API gọi trực tiếp `https://eofficeapi.pnt.edu.vn/api/v1/` (`Authentication/Login`, `Authentication/verify`, `SoVanBans/GetAll`, `LoaiVanBans/GetAll`, `VanBanDis/Insert`).
+  - Cho phép người dùng trên bất kỳ máy tính nào đăng nhập tạo phiên E-Office ngay trên trình duyệt tại `/hanh-chinh?tab=van-ban-di` (lưu JWT vào `HttpOnly; Secure` cookie cho các đợt đẩy sau, tuyệt đối không lưu mật khẩu vào cơ sở dữ liệu).
+  - Bấm **`🚀 Đẩy thẳng lên E-Office (Lưu Nháp)`** để đẩy trực tiếp biểu mẫu + tệp đính kèm lên `outgoing-composed-document`; **App chỉ ghi nhận các phiếu đã lưu thành công trên E-Office (có `vbId` thật)**, bỏ hoàn toàn hàng đợi trung gian và không cần cài đặt source code hay Python trên máy người dùng.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-outbox.test.ts`, `tests/eoffice-proposals.test.ts`, `tests/release-notes.test.ts` — 17/17 PASS), `tsc --noEmit` (0 lỗi), Vercel Production `READY` (`HTTP 200 OK`).
+
 ## [v0.11.6] - 18/12/2026, 17:35:00 (GMT+7)
 
 ### Added & Improved
