@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.1';
+export const APP_VERSION = '0.11.2';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Khảo sát sơ bộ luồng đồng bộ văn bản đi từ App lên E-Office (outgoing-composed-document)',
+    summary:
+      'Xác định kiến trúc Next.js + API eofficeapi.pnt.edu.vn/api/v1 của trang văn bản đi E-Office PNT, kiểm tra tình trạng phiên đăng nhập Playwright và tổng hợp phương án đồng bộ 2 chiều từ CECICS WebApp.',
+    highlights: [
+      {
+        icon: '📤',
+        title: 'Bản đồ kiến trúc trang văn bản đi E-Office PNT',
+        description:
+          'Xác nhận trang /app/outgoing-composed-document sử dụng Next.js App Router + AG Grid gọi https://eofficeapi.pnt.edu.vn/api/v1/..., và cần làm mới phiên đăng nhập (scripts/login_eoffice_session.bat) trước khi inspect biểu mẫu tạo mới.',
+        href: '/hanh-chinh',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.1',
     releasedAt: '18/12/2026',
     title: 'Đồng bộ & truy ngược 19 văn bản/phiếu trình E-Office 7 ngày gần nhất từ email vào /hanh-chinh',
     summary:

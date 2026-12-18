@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.2] - 18/12/2026, 17:01:00 (GMT+7)
+
+### Investigated & Audited
+- **Khảo sát sơ bộ luồng đồng bộ văn bản đi lên E-Office (`https://e-office.pnt.edu.vn/app/outgoing-composed-document`)**:
+  - Xác nhận kiến trúc frontend E-Office PNT chạy Next.js App Router + AG Grid (`/_next/static/chunks/app/app/(EO)/outgoing-composed-document/page-*.js`), gọi backend REST API tại `https://eofficeapi.pnt.edu.vn/api/v1/...`.
+  - Xác nhận phiên Playwright tại `%LOCALAPPDATA%\cecics-eoffice-session` đã hết hạn (chuyển hướng client-side sang `/login`, đặt `sessionStorage._red1r3ct_l0g1n`); cần chạy lại `scripts\login_eoffice_session.bat` nếu muốn bắt đầy đủ payload XHR và danh mục dropdown của biểu mẫu tạo văn bản đi.
+  - Ghi nhận hiện trạng hệ thống mới có đồng bộ 1 chiều **E-Office → App** (`scripts/eoffice_daily_report.py` + `POST /api/eoffice/ingest`), chưa có luồng đẩy ngược (push) từ App lên E-Office.
+- **Kiểm thử & Xác minh**: Vitest (`tests/release-notes.test.ts`) PASS 100%, đồng bộ `apps-script/dist/ALL_IN_ONE_CODE.js` và Graphify AST 0đ.
+
 ## [v0.11.1] - 18/12/2026, 16:52:00 (GMT+7)
 
 ### Synced & Verified
