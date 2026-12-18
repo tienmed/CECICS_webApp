@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.5] - 18/12/2026, 17:27:00 (GMT+7)
+
+### Added & Improved
+- **Bổ sung nút & giao diện Tạo phiếu Văn bản đi (E-Office) trực tiếp trên `/hanh-chinh`** (`src/components/EofficeOutboxPanel.tsx`, `src/app/(app)/hanh-chinh/page.tsx`, `src/lib/eoffice-outbox.ts`, `src/app/api/eoffice/outbox/route.ts`, `scripts/eoffice_push_outgoing.py`):
+  - Hiển thị nút nổi bật **`📤 Tạo phiếu VB đi (EO)`** ngay trên Header `/hanh-chinh` và Tab **`📤 Văn bản đi (E-Office)`** (`?tab=van-ban-di`) với biểu mẫu đầy đủ (Trích yếu, 7 Sổ văn bản thật của CECICS, Loại văn bản, Số/ký hiệu tùy chọn, Ngày ký `dd/mm/yyyy`, Nơi nhận, Ghi chú, Đường dẫn tệp đính kèm) và danh sách hàng đợi kèm nút mở thẳng Nháp `outgoing-composed-document?type=edit&vbId=...`.
+  - Nâng cấp `src/lib/eoffice-outbox.ts` sang lưu trữ **Hybrid 2 lớp** (Google Sheets Production tab `EofficeOutbox` khi `DATA_MODE=sheets` + fallback atomic JSON local), đảm bảo phiếu tạo trên `https://cecicswebapp.vercel.app/hanh-chinh` bền vững trên môi trường Serverless.
+  - Bổ sung cờ `--api-url` cho `scripts/eoffice_push_outgoing.py` để Local Bridge lấy phiếu `draft_pending` từ Production API và cập nhật kết quả (`eo_doc_number`, `vbId`, `eo_detail_url`) ngược về web.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-outbox.test.ts`, `tests/eoffice-proposals.test.ts`, `tests/release-notes.test.ts` — 16/16 PASS), Pytest (`tests/test_eoffice_push_outgoing.py` — 2/2 PASS), `tsc --noEmit` (0 lỗi).
+
 ## [v0.11.4] - 18/12/2026, 17:17:00 (GMT+7)
 
 ### Added & Verified

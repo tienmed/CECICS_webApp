@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
+import urllib.request
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTBOX_FILE = REPO_ROOT / "data" / "eoffice_outbox.json"
@@ -401,6 +402,56 @@ def push_single_item(
             context.close()
 
 
+def load_env_secret() -> str:
+    """Đọc EOFFICE_INGEST_SECRET từ OS env hoặc .env.local."""
+    val = (os.environ.get("EOFFICE_INGEST_SECRET") or "").strip()
+    if val:
+        return val
+    for name in (".env.local", ".env"):
+        p = REPO_ROOT / name
+        if not p.is_file():
+            continue
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            if k.strip() == "EOFFICE_INGEST_SECRET":
+                return v.strip().strip('"').strip("'")
+    return ""
+
+
+def fetch_outbox_from_api(api_url: str, secret: str) -> List[Dict[str, Any]]:
+    endpoint = api_url.rstrip("/") + "/api/eoffice/outbox"
+    req = urllib.request.Request(
+        endpoint,
+        headers={
+            "Authorization": f"Bearer {secret}",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+        return payload.get("items") or []
+
+
+def patch_outbox_to_api(api_url: str, secret: str, patch_body: Dict[str, Any]) -> None:
+    endpoint = api_url.rstrip("/") + "/api/eoffice/outbox"
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(patch_body, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {secret}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="PATCH",
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        resp.read()
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="CECICS Local Bridge đẩy phiếu văn bản đi dạng Nháp lên E-Office PNT."
@@ -410,6 +461,11 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=DEFAULT_OUTBOX_FILE,
         help="Đường dẫn tệp hàng đợi JSON (mặc định: data/eoffice_outbox.json).",
+    )
+    parser.add_argument(
+        "--api-url",
+        default="",
+        help="URL CECICS WebApp (vd: https://cecicswebapp.vercel.app) để đọc/ghi hàng đợi qua API thay vì tệp local.",
     )
     parser.add_argument("--id", dest="outbox_id", default="", help="Chỉ đẩy 1 outbox_id cụ thể.")
     parser.add_argument(
@@ -427,7 +483,24 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    items = read_outbox(args.outbox_file)
+    api_url = (args.api_url or "").strip()
+    api_secret = load_env_secret() if api_url else ""
+    if api_url:
+        if not api_secret:
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "error": "Thiếu EOFFICE_INGEST_SECRET trong .env.local để kết nối --api-url.",
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            return 1
+        items = fetch_outbox_from_api(api_url, api_secret)
+    else:
+        items = read_outbox(args.outbox_file)
+
     if not items:
         print(json.dumps({"ok": True, "processed": 0, "message": "Hàng đợi trống."}, ensure_ascii=False))
         return 0
@@ -463,20 +536,32 @@ def main() -> int:
         if not args.dry_run:
             now_iso = now_vn_iso()
             if res.get("ok"):
-                target["status"] = "draft_saved_on_eo"
-                target["eo_doc_number"] = res.get("eo_doc_number") or target.get("eo_doc_number") or ""
-                target["eo_response_id"] = res.get("eo_response_id") or ""
-                target["eo_detail_url"] = res.get("eo_detail_url") or EOFFICE_OUTGOING_URL
-                target["eo_message"] = res.get("eo_message") or "Đã lưu nháp trên E-Office"
-                target["last_error"] = ""
-                target["pushed_at"] = now_iso
-                target["updated_at"] = now_iso
+                patch_fields = {
+                    "status": "draft_saved_on_eo",
+                    "eo_doc_number": res.get("eo_doc_number") or target.get("eo_doc_number") or "",
+                    "eo_response_id": res.get("eo_response_id") or "",
+                    "eo_detail_url": res.get("eo_detail_url") or EOFFICE_OUTGOING_URL,
+                    "eo_message": res.get("eo_message") or "Đã lưu nháp trên E-Office",
+                    "last_error": "",
+                    "pushed_at": now_iso,
+                }
             else:
                 any_failed = True
-                target["status"] = "failed"
-                target["last_error"] = str(res.get("error") or "Lỗi không xác định")
-                target["updated_at"] = now_iso
-            write_outbox_atomic(args.outbox_file, items)
+                patch_fields = {
+                    "status": "failed",
+                    "last_error": str(res.get("error") or "Lỗi không xác định"),
+                }
+
+            target.update(patch_fields)
+            target["updated_at"] = now_iso
+            if api_url:
+                patch_outbox_to_api(
+                    api_url,
+                    api_secret,
+                    {"outbox_id": target.get("outbox_id"), **patch_fields},
+                )
+            else:
+                write_outbox_atomic(args.outbox_file, items)
         elif not res.get("ok"):
             any_failed = True
 

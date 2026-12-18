@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/AppProvider';
 import MonthlyAdminReportPanel from '@/components/MonthlyAdminReportPanel';
+import EofficeOutboxPanel from '@/components/EofficeOutboxPanel';
 import { Badge, KpiCard, PageHeader } from '@/components/ui';
 import { canAccessAdminEoffice } from '@/core/permissions';
 import {
@@ -121,22 +122,29 @@ export default function HanhChinhEofficePage() {
   const { user } = useApp();
   const hasAccess = canAccessAdminEoffice(user);
 
-  const [activeTab, setActiveTab] = useState<'eoffice' | 'monthly_report'>('eoffice');
+  const [activeTab, setActiveTab] = useState<'eoffice' | 'outbox' | 'monthly_report'>('eoffice');
+  const [openCreateOutbox, setOpenCreateOutbox] = useState<boolean>(false);
+  const [outboxPendingCount, setOutboxPendingCount] = useState<number>(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tab') === 'bao-cao-thang') {
+    const tabParam = params.get('tab');
+    if (tabParam === 'bao-cao-thang') {
       setActiveTab('monthly_report');
+    } else if (tabParam === 'van-ban-di') {
+      setActiveTab('outbox');
     }
   }, []);
 
-  const handleSwitchTab = useCallback((nextTab: 'eoffice' | 'monthly_report') => {
+  const handleSwitchTab = useCallback((nextTab: 'eoffice' | 'outbox' | 'monthly_report') => {
     setActiveTab(nextTab);
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     if (nextTab === 'monthly_report') {
       url.searchParams.set('tab', 'bao-cao-thang');
+    } else if (nextTab === 'outbox') {
+      url.searchParams.set('tab', 'van-ban-di');
     } else {
       url.searchParams.delete('tab');
     }
@@ -478,28 +486,43 @@ export default function HanhChinhEofficePage() {
         subtitle={
           activeTab === 'eoffice'
             ? 'Tự động đồng bộ lúc 07:00 hàng ngày cho các phiếu xuất phát từ 18 nhân sự cơ hữu CECICS'
-            : 'Tổng hợp số liệu 4 khối nghiệp vụ, biên tập nhận định và xuất Báo cáo tháng chuẩn NĐ 30/2020/NĐ-CP'
+            : activeTab === 'outbox'
+              ? 'Tạo phiếu văn bản đi vào hàng đợi đẩy Nháp (Draft) lên E-Office PNT (outgoing-composed-document)'
+              : 'Tổng hợp số liệu 4 khối nghiệp vụ, biên tập nhận định và xuất Báo cáo tháng chuẩn NĐ 30/2020/NĐ-CP'
         }
         actions={
-          activeTab === 'eoffice' ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600">
-                Đồng bộ gần nhất:{' '}
-                <span className="font-semibold text-slate-800">
-                  {formatVnDateTime(lastSyncedAt)}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void fetchProposals(true)}
-                disabled={loading || refreshing}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 text-white text-xs sm:text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors"
-              >
-                <span>{refreshing ? '⏳' : '↻'}</span>
-                <span>{refreshing ? 'Đang tải...' : 'Làm mới'}</span>
-              </button>
-            </div>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenCreateOutbox(true);
+                handleSwitchTab('outbox');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition-colors shadow-xs"
+            >
+              <span aria-hidden="true">📤</span>
+              <span>Tạo phiếu VB đi (EO)</span>
+            </button>
+            {activeTab === 'eoffice' && (
+              <>
+                <div className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600">
+                  Đồng bộ gần nhất:{' '}
+                  <span className="font-semibold text-slate-800">
+                    {formatVnDateTime(lastSyncedAt)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void fetchProposals(true)}
+                  disabled={loading || refreshing}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 text-white text-xs sm:text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors"
+                >
+                  <span>{refreshing ? '⏳' : '↻'}</span>
+                  <span>{refreshing ? 'Đang tải...' : 'Làm mới'}</span>
+                </button>
+              </>
+            )}
+          </div>
         }
       />
 
@@ -538,6 +561,26 @@ export default function HanhChinhEofficePage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'outbox'}
+          onClick={() => handleSwitchTab('outbox')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            activeTab === 'outbox'
+              ? 'bg-white text-indigo-800 shadow-xs border border-slate-200/80'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span aria-hidden="true">📤</span>
+          <span>Văn bản đi (E-Office)</span>
+          {outboxPendingCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-indigo-100 text-indigo-800">
+              {outboxPendingCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'monthly_report'}
           onClick={() => handleSwitchTab('monthly_report')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
@@ -553,6 +596,11 @@ export default function HanhChinhEofficePage() {
 
       {activeTab === 'monthly_report' ? (
         <MonthlyAdminReportPanel />
+      ) : activeTab === 'outbox' ? (
+        <EofficeOutboxPanel
+          defaultOpenForm={openCreateOutbox}
+          onPendingCountChange={setOutboxPendingCount}
+        />
       ) : (
         <>
           {/* Thanh thống kê gọn */}

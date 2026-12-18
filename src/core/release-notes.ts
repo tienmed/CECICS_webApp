@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.4';
+export const APP_VERSION = '0.11.5';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Nút & Tab Tạo phiếu Văn bản đi (E-Office) trực tiếp tại /hanh-chinh + lưu Google Sheets Production',
+    summary:
+      'Bổ sung nút Tạo phiếu VB đi (EO) trên thanh công cụ và Tab Văn bản đi (E-Office) tại /hanh-chinh, nâng cấp lưu trữ hàng đợi lên Google Sheets tab EofficeOutbox cho Vercel Production và hỗ trợ Local Bridge kéo phiếu trực tiếp qua --api-url.',
+    highlights: [
+      {
+        icon: '📤',
+        title: 'Tạo phiếu văn bản đi ngay trên trang /hanh-chinh',
+        description:
+          'Chọn Sổ văn bản, Loại văn bản, nhập Trích yếu và theo dõi trạng thái lưu Nháp trên E-Office kèm liên kết mở thẳng vbId ngay trong trình duyệt.',
+        href: '/hanh-chinh?tab=van-ban-di',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.4',
     releasedAt: '18/12/2026',
     title: 'Luồng đồng bộ văn bản đi dạng Nháp (Draft) từ CECICS WebApp lên E-Office PNT',
     summary:

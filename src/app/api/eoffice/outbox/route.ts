@@ -88,12 +88,20 @@ export async function GET(req: Request) {
   const auth = await authorizeRequest(req);
   if (!auth.ok) return auth.response;
 
-  const { searchParams } = new URL(req.url);
-  const statusFilter = (searchParams.get('status') || '').trim();
-  const allItems = readEofficeOutbox();
-  const items = statusFilter ? allItems.filter((i) => i.status === statusFilter) : allItems;
+  try {
+    const { searchParams } = new URL(req.url);
+    const statusFilter = (searchParams.get('status') || '').trim();
+    const { items: allItems, storageMode } = await readEofficeOutbox();
+    const items = statusFilter ? allItems.filter((i) => i.status === statusFilter) : allItems;
 
-  return NextResponse.json({ ok: true, items, total: items.length });
+    return NextResponse.json({ ok: true, items, total: items.length, storageMode });
+  } catch (err) {
+    console.error('[GET /api/eoffice/outbox] Lỗi đọc hàng đợi văn bản đi:', err);
+    return NextResponse.json(
+      { ok: false, error: 'Không thể tải hàng đợi văn bản đi E-Office.' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: Request) {
@@ -115,13 +123,21 @@ export async function POST(req: Request) {
     );
   }
 
-  const item = enqueueEofficeOutboxItem({
-    ...parsed.data,
-    created_by_name: parsed.data.created_by_name || auth.actorName,
-    created_by_email: parsed.data.created_by_email || auth.actorEmail,
-  });
+  try {
+    const { item, storageMode } = await enqueueEofficeOutboxItem({
+      ...parsed.data,
+      created_by_name: parsed.data.created_by_name || auth.actorName,
+      created_by_email: parsed.data.created_by_email || auth.actorEmail,
+    });
 
-  return NextResponse.json({ ok: true, item }, { status: 201 });
+    return NextResponse.json({ ok: true, item, storageMode }, { status: 201 });
+  } catch (err) {
+    console.error('[POST /api/eoffice/outbox] Lỗi tạo phiếu văn bản đi:', err);
+    return NextResponse.json(
+      { ok: false, error: 'Không thể lưu phiếu vào hàng đợi văn bản đi.' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function PATCH(req: Request) {
@@ -143,11 +159,19 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const { outbox_id, ...patch } = parsed.data;
-  const updated = updateEofficeOutboxItem(outbox_id, patch);
-  if (!updated) {
-    return NextResponse.json({ ok: false, error: 'Không tìm thấy phiếu trong hàng đợi' }, { status: 404 });
-  }
+  try {
+    const { outbox_id, ...patch } = parsed.data;
+    const result = await updateEofficeOutboxItem(outbox_id, patch);
+    if (!result) {
+      return NextResponse.json({ ok: false, error: 'Không tìm thấy phiếu trong hàng đợi' }, { status: 404 });
+    }
 
-  return NextResponse.json({ ok: true, item: updated });
+    return NextResponse.json({ ok: true, item: result.item, storageMode: result.storageMode });
+  } catch (err) {
+    console.error('[PATCH /api/eoffice/outbox] Lỗi cập nhật phiếu văn bản đi:', err);
+    return NextResponse.json(
+      { ok: false, error: 'Không thể cập nhật trạng thái phiếu văn bản đi.' },
+      { status: 500 }
+    );
+  }
 }
