@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.11.0] - 18/12/2026, 16:42:00 (GMT+7)
+
+### Added & Improved
+- **Đăng ký nhiều phòng OSCE & gắn nội dung riêng cho từng phòng** (`src/core/schema.ts`, `src/core/sim-sessions.ts`, `src/core/mutations.ts`, `src/app/(app)/lop-mo-phong/page.tsx`, `src/lib/sim-pdf.ts`, `apps-script/dist/ALL_IN_ONE_CODE.js`):
+  - Bổ sung cột cuối tùy chọn `cau_hinh_phong_osce_json` vào bảng `SimClasses` (`OptionalKeys<'SimClasses'>`, tương thích ngược 100% với Google Sheets và dữ liệu local cũ).
+  - Bổ sung kiểu & helper chuẩn hóa `OsceRoomConfig`, `parseOsceRoomConfigs`, `syncOsceRoomConfigs`, `validateOsceRoomConfigs` tại `src/core/sim-sessions.ts`: bắt buộc nhập đủ **Kịch bản**, **Bệnh nhân chuẩn** và **Thiết bị/Mô hình** cho từng phòng khi chọn `>= 2` phòng OSCE.
+  - Cập nhật `createSimClass`, `reviewSimClass`, `reviewSimClassTech` hỗ trợ lưu danh sách phòng đăng ký (`room_ids`) và cấu hình nội dung từng phòng OSCE (`osce_room_configs`).
+  - Nâng cấp giao diện `/lop-mo-phong`: cho phép chọn nhiều phòng OSCE ngay tại Wizard Bước 1 (kèm trạng thái trống/trùng lịch), nhập nội dung từng phòng tại Bước 2 & Modal Thẩm định Kỹ thuật (có nút sao chép nhanh từ phòng đầu), và hiển thị bảng phân bổ từng phòng ngay trên thẻ lớp mô phỏng.
+  - Bổ sung Mục 11 bảng phân bổ nội dung từng phòng OSCE trong phiếu PDF Ký số E-Office (`src/lib/sim-pdf.ts`) kèm `escapeHtml` chống vỡ bảng với ký tự y khoa (`<`, `>`, `&`, `"`) và XSS.
+- **Quy chuẩn dự án** (`.agents/rules/action_registry_seam.md`): Ghi nhận seam đa phòng OSCE và quy tắc `escapeHtml` cho PDF E-Office.
+- **Kiểm thử & Xác minh**: Vitest (`tests/sim-osce-rooms.test.ts`, `tests/release-notes.test.ts` và toàn bộ suite), `tsc --noEmit` (0 lỗi), GAS build đồng bộ, `@verifier` độc lập rà soát & đã khắc phục triệt để 2 phát hiện (escapeHtml + gỡ khối chọn phòng lặp).
+
 ## [v0.10.2] - 18/12/2026, 16:36:00 (GMT+7)
 
 ### Checked & Audited

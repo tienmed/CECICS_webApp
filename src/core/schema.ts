@@ -123,6 +123,7 @@ export const TABLES = {
       ly_do_dieu_chinh: 'string',
       tao_luc: 'string',
       cap_nhat_luc: 'string',
+      cau_hinh_phong_osce_json: 'string',
     },
   },
   SimClassEquipment: {
@@ -506,7 +507,11 @@ type TsOf<F extends FieldType> = F extends 'number'
         ? unknown
         : string;
 
-type OptionalKeys<T extends TableName> = T extends 'Sessions' ? 'khach_moi_emails' : never;
+type OptionalKeys<T extends TableName> = T extends 'Sessions'
+  ? 'khach_moi_emails'
+  : T extends 'SimClasses'
+    ? 'cau_hinh_phong_osce_json'
+    : never;
 
 export type Rec<T extends TableName> = {
   -readonly [K in Exclude<keyof (typeof TABLES)[T]['fields'], OptionalKeys<T>>]: (typeof TABLES)[T]['fields'][K] extends FieldType

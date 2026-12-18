@@ -1,5 +1,5 @@
 import type { SimClassRecord, DepartmentRecord, EquipmentRecord, RoomRecord } from '../core/types';
-import { parseSimSessions, resolveSessionRoom, summarizeSimSchedule } from '../core/sim-sessions';
+import { parseOsceRoomConfigs, parseSimSessions, resolveSessionRoom, summarizeSimSchedule } from '../core/sim-sessions';
 import { formatVnDate, formatVnDateWithDay } from '../core/time';
 
 export interface SimPdfModelItem {
@@ -36,6 +36,15 @@ export function parseChecklistItems(jsonOrText: string): string[] {
     if (Array.isArray(parsed)) return parsed.map(String);
   } catch {}
   return jsonOrText.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function generateSimClassEOfficeHtml(params: {
@@ -91,6 +100,7 @@ export function generateSimClassEOfficeHtml(params: {
   const isMulti = simSessions.length > 1;
   const scheduleSummary = summarizeSimSchedule(simSessions);
   const roomMap = new Map(rooms.map((r) => [r.room_id, r.ten]));
+  const osceRoomConfigs = parseOsceRoomConfigs(simClass.cau_hinh_phong_osce_json);
 
   return `<!DOCTYPE html>
 <html lang="vi">
@@ -611,6 +621,37 @@ export function generateSimClassEOfficeHtml(params: {
       <div>• <strong>Phòng mô phỏng:</strong> ${roomNames}</div>
       <div>• <strong>Thiết bị & Mô hình:</strong> ${simClass.thiet_bi_yeu_cau || 'Theo bảng dự trù dụng cụ đính kèm'}</div>
     </div>
+    ${
+      osceRoomConfigs.length > 0
+        ? `
+    <div style="font-size: 12pt; font-weight: bold; margin-top: 12px;">11. PHÂN BỔ NỘI DUNG TỪNG PHÒNG OSCE (${osceRoomConfigs.length} PHÒNG):</div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 6%;">STT</th>
+          <th style="width: 18%;">Phòng OSCE</th>
+          <th style="width: 30%;">Kịch bản / Nội dung trạm</th>
+          <th style="width: 22%;">Bệnh nhân chuẩn (SP)</th>
+          <th style="width: 24%;">Thiết bị / Mô hình</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${osceRoomConfigs
+          .map(
+            (cfg, idx) => `
+          <tr>
+            <td class="text-center">${idx + 1}</td>
+            <td class="font-bold">${escapeHtml(roomMap.get(cfg.room_id) || cfg.room_id)}</td>
+            <td>${escapeHtml(cfg.kich_ban || '—')}</td>
+            <td>${escapeHtml(cfg.benh_nhan_chuan || '—')}</td>
+            <td>${escapeHtml(cfg.thiet_bi_mo_hinh || '—')}</td>
+          </tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>`
+        : ''
+    }
 
     <table class="sign-table-2" style="margin-top: 30px;">
       <tr>

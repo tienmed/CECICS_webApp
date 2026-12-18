@@ -232,3 +232,87 @@ export function isSimClassLocked(
   }
   return isSimSessionStarted({ ngay: sc.ngay, gio_bd: sc.gio_bd }, now);
 }
+
+/** Cấu hình nội dung riêng cho từng phòng OSCE khi buổi mô phỏng chọn nhiều phòng. */
+export interface OsceRoomConfig {
+  room_id: string;
+  kich_ban: string;
+  benh_nhan_chuan: string;
+  thiet_bi_mo_hinh: string;
+}
+
+/** Đọc & chuẩn hóa danh sách cấu hình phòng OSCE từ JSON string hoặc array. */
+export function parseOsceRoomConfigs(raw?: unknown): OsceRoomConfig[] {
+  if (!raw) return [];
+  let arr: unknown = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      arr = JSON.parse(trimmed);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set<string>();
+  const out: OsceRoomConfig[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const room_id = String(rec.room_id || '').trim();
+    if (!room_id || seen.has(room_id)) continue;
+    seen.add(room_id);
+    out.push({
+      room_id,
+      kich_ban: String(rec.kich_ban || '').trim(),
+      benh_nhan_chuan: String(rec.benh_nhan_chuan || '').trim(),
+      thiet_bi_mo_hinh: String(rec.thiet_bi_mo_hinh || '').trim(),
+    });
+  }
+  return out;
+}
+
+/** Đồng bộ danh sách cấu hình theo đúng thứ tự các phòng đã chọn (giữ lại nội dung cũ của phòng). */
+export function syncOsceRoomConfigs(roomIds: string[], existing: OsceRoomConfig[]): OsceRoomConfig[] {
+  const byId = new Map(existing.map((c) => [c.room_id, c]));
+  const seen = new Set<string>();
+  const out: OsceRoomConfig[] = [];
+  for (const rawId of roomIds) {
+    const room_id = rawId.trim();
+    if (!room_id || seen.has(room_id)) continue;
+    seen.add(room_id);
+    const prev = byId.get(room_id);
+    out.push(
+      prev
+        ? { ...prev, room_id }
+        : { room_id, kich_ban: '', benh_nhan_chuan: '', thiet_bi_mo_hinh: '' }
+    );
+  }
+  return out;
+}
+
+/**
+ * Kiểm tra bắt buộc nội dung từng phòng OSCE khi buổi mô phỏng chọn >= 2 phòng.
+ * Mỗi phòng phải có đủ: Kịch bản, Bệnh nhân chuẩn và Thiết bị/Mô hình.
+ */
+export function validateOsceRoomConfigs(
+  roomIds: string[],
+  configs: OsceRoomConfig[],
+  roomNameById?: Map<string, string>
+): string | null {
+  if (roomIds.length < 2) return null;
+  const byId = new Map(configs.map((c) => [c.room_id, c]));
+  for (const rid of roomIds) {
+    const label = roomNameById?.get(rid) || rid;
+    const cfg = byId.get(rid);
+    const missing: string[] = [];
+    if (!cfg?.kich_ban?.trim()) missing.push('Kịch bản');
+    if (!cfg?.benh_nhan_chuan?.trim()) missing.push('Bệnh nhân chuẩn');
+    if (!cfg?.thiet_bi_mo_hinh?.trim()) missing.push('Thiết bị/Mô hình');
+    if (missing.length > 0) {
+      return `Phòng "${label}": vui lòng nhập đầy đủ ${missing.join(', ')} khi đăng ký nhiều phòng OSCE.`;
+    }
+  }
+  return null;
+}

@@ -31,3 +31,6 @@ trigger: always_on
 9. **Canonical Individual KTV Selector Seam (`src/core/cecics-staff.ts`)**:
    - Mọi dropdown chọn KTV phụ trách (`/lich-giang`, `/lop-mo-phong`) và biểu đồ cân bằng tải KTV (`src/core/analytics.ts`) bắt buộc dùng `getAssignableTechnicians(db.Users)` / `isDedicatedTechnician(u)` từ `src/core/cecics-staff.ts` — tuyệt đối không lọc `db.Users` trực tiếp theo `ROLES.KY_THUAT` vì sẽ lọt tài khoản nhóm `U-CECICS-ALL` (`cecics@pnt.edu.vn`) và bị rỗng khi Google Sheets chưa gắn cờ `KY_THUAT` cho từng cá nhân.
    - Luôn loại trừ `U-CECICS-ALL`, tài khoản ngừng kích hoạt (`kich_hoat=false`) và người ngoài (`la_nguoi_ngoai=true`); giữ fallback `<option>` `(đang gán)` khi bản ghi cũ có giá trị ngoài danh sách hiện tại.
+10. **Multi-Room OSCE Station Config Seam (`src/core/sim-sessions.ts` & `src/lib/sim-pdf.ts`)**:
+   - Cấu hình nội dung từng phòng OSCE lưu tại cột cuối `cau_hinh_phong_osce_json` (`OptionalKeys<'SimClasses'>` trong `src/core/schema.ts`); luôn chuẩn hóa/đồng bộ/kiểm tra qua `parseOsceRoomConfigs`, `syncOsceRoomConfigs`, `validateOsceRoomConfigs` (bắt buộc đủ `kich_ban`, `benh_nhan_chuan`, `thiet_bi_mo_hinh` khi chọn `>= 2` phòng).
+   - Khi nội suy text vào HTML in PDF E-Office (`src/lib/sim-pdf.ts`), luôn bọc `escapeHtml(...)` để tránh ký tự y khoa (`<`, `>`, `&`, `"`) làm vỡ bảng hoặc XSS.

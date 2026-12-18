@@ -24,9 +24,12 @@ import {
   isSimClassLocked,
   isSimSessionStarted,
   normalizeSimSessions,
+  parseOsceRoomConfigs,
   parseSimSessions,
   resolveSessionRoom,
   summarizeSimSchedule,
+  syncOsceRoomConfigs,
+  validateOsceRoomConfigs,
   validateSimSessions,
 } from './sim-sessions';
 
@@ -92,6 +95,25 @@ function assertSimClassNotLocked(existing: SimClassRecord, now: Date) {
  *  - Kiểm tra trùng phòng và trùng thiết bị trên TỪNG buổi.
  * Trả về danh sách buổi đã cập nhật phòng/KTV riêng.
  */
+function resolveOsceRoomConfigsJson(
+  db: DatabaseSnapshot,
+  roomIds: string[],
+  rawConfigs: unknown,
+  fallbackJson: string | undefined,
+  enforceWhenMulti: boolean
+): string {
+  const hasExplicit = rawConfigs !== undefined;
+  const parsed = hasExplicit ? parseOsceRoomConfigs(rawConfigs) : parseOsceRoomConfigs(fallbackJson);
+  const synced = roomIds.length > 0 ? syncOsceRoomConfigs(roomIds, parsed) : [];
+  if (roomIds.length >= 2 && (enforceWhenMulti || hasExplicit || parsed.length > 0)) {
+    const roomNames = new Map(db.Rooms.map((r) => [r.room_id, r.ten]));
+    const err = validateOsceRoomConfigs(roomIds, synced, roomNames);
+    if (err) throw new DomainError('VALIDATION', err);
+  }
+  const nonEmpty = synced.filter((c) => c.kich_ban || c.benh_nhan_chuan || c.thiet_bi_mo_hinh);
+  return nonEmpty.length > 0 ? JSON.stringify(nonEmpty) : '';
+}
+
 function validateSimClassAllocation(
   db: DatabaseSnapshot,
   existing: SimClassRecord,
@@ -1023,6 +1045,25 @@ export function executeAction(
       const muc_tieu_dao_tao = String(payload.muc_tieu_dao_tao || '').trim();
       const ky_nang_mong_doi = String(payload.ky_nang_mong_doi || '').trim();
       const danh_muc_mo_hinh_json = String(payload.danh_muc_mo_hinh_json || '[]').trim();
+      const requestedRoomIds = parseRoomIds(
+        ((payload as Record<string, unknown>).room_ids ?? (payload as Record<string, unknown>).room_id) as
+          | string
+          | string[]
+          | undefined
+      );
+      for (const rid of requestedRoomIds) {
+        const room = db.Rooms.find((r) => r.room_id === rid && r.kich_hoat);
+        if (!room || room.campus_id !== campus_id) {
+          throw new DomainError('CAMPUS_MISMATCH', `Phòng ${rid} không hợp lệ hoặc khác cơ sở.`);
+        }
+      }
+      const cau_hinh_phong_osce_json = resolveOsceRoomConfigsJson(
+        db,
+        requestedRoomIds,
+        (payload as Record<string, unknown>).osce_room_configs ?? (payload as Record<string, unknown>).cau_hinh_phong_osce_json,
+        undefined,
+        true
+      );
 
       const sim_id = nextId('MP', db.SimClasses.map((x) => x.sim_id), year);
       const rec: SimClassRecord = {
@@ -1052,7 +1093,7 @@ export function executeAction(
         so_buoi,
         ngay_kt,
         danh_sach_buoi_json: sessionItems.length > 0 ? JSON.stringify(sessionItems) : '',
-        room_id: '',
+        room_id: requestedRoomIds.join(','),
         ktv_phu_trach: '',
         duyet_hanh_chinh: 'Chờ',
         duyet_ky_thuat: 'Chờ',
@@ -1065,6 +1106,7 @@ export function executeAction(
         ly_do_dieu_chinh: '',
         tao_luc: nowIso,
         cap_nhat_luc: nowIso,
+        cau_hinh_phong_osce_json,
       };
       store.append('SimClasses', rec);
       recordAudit(store, actor, 'CREATE_SIM_CLASS', 'SimClasses', sim_id, null, rec, now);
@@ -1159,8 +1201,19 @@ export function executeAction(
         : [];
       const ghi_chu_ky_thuat = String(payload.ghi_chu_ky_thuat ?? existing.ghi_chu_ky_thuat);
 
+      const rawOsceConfigs =
+        (payload as Record<string, unknown>).osce_room_configs ?? (payload as Record<string, unknown>).cau_hinh_phong_osce_json;
+      let cau_hinh_phong_osce_json = existing.cau_hinh_phong_osce_json || '';
+
       if (trang_thai === 'Đã duyệt') {
         validateSimClassAllocation(db, existing, roomIds, equipmentIds, payload.session_overrides);
+        cau_hinh_phong_osce_json = resolveOsceRoomConfigsJson(
+          db,
+          roomIds,
+          rawOsceConfigs,
+          existing.cau_hinh_phong_osce_json,
+          false
+        );
 
         // Cập nhật danh sách thiết bị gán cho lớp
         store.removeByPredicate('SimClassEquipment', (row) => row.sim_id === sim_id);
@@ -1199,6 +1252,7 @@ export function executeAction(
         trang_thai: nextStatus,
         ghi_chu_ky_thuat,
         cap_nhat_luc: nowIso,
+        cau_hinh_phong_osce_json,
       });
       recordAudit(store, actor, 'REVIEW_SIM_CLASS', 'SimClasses', sim_id, existing, updated, now);
 
@@ -1317,6 +1371,13 @@ export function executeAction(
       }
 
       const updatedSessions = validateSimClassAllocation(db, existing, roomIds, equipmentIds, payload.session_overrides);
+      const cau_hinh_phong_osce_json = resolveOsceRoomConfigsJson(
+        db,
+        roomIds,
+        (payload as Record<string, unknown>).osce_room_configs ?? (payload as Record<string, unknown>).cau_hinh_phong_osce_json,
+        existing.cau_hinh_phong_osce_json,
+        false
+      );
       const hasOverrides = updatedSessions.some((s) => s.room_id || s.ktv_phu_trach);
       const sessionsJson = updatedSessions.length > 1 || hasOverrides ? JSON.stringify(updatedSessions) : existing.danh_sach_buoi_json || '';
 
@@ -1353,6 +1414,7 @@ export function executeAction(
         trang_thai: nextStatus,
         ghi_chu_ky_thuat,
         cap_nhat_luc: nowIso,
+        cau_hinh_phong_osce_json,
       });
       recordAudit(store, actor, 'REVIEW_SIM_CLASS_TECH', 'SimClasses', sim_id, existing, updated, now);
 

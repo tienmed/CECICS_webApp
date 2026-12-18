@@ -14,11 +14,34 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.10.2';
+export const APP_VERSION = '0.11.0';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Đăng ký nhiều phòng OSCE & gắn nội dung riêng từng phòng (Kịch bản, BNC, Thiết bị)',
+    summary:
+      'Cho phép Bộ môn/Giảng viên đăng ký đồng thời nhiều phòng OSCE ngay từ bước tạo lớp mô phỏng và bắt buộc gắn nội dung riêng cho từng phòng (kịch bản, bệnh nhân chuẩn, thiết bị mô hình), đồng bộ xuyên suốt qua thẩm định kỹ thuật và phiếu PDF E-Office.',
+    highlights: [
+      {
+        icon: '🏥',
+        title: 'Đăng ký đa phòng OSCE & cấu hình từng trạm',
+        description:
+          'Wizard Bước 1 chọn nhiều phòng theo cơ sở (hiển thị trạng thái trống/trùng lịch); Bước 2 & Modal Kỹ thuật tự động mở thẻ nhập Kịch bản, Bệnh nhân chuẩn, Thiết bị/Mô hình cho từng phòng kèm nút sao chép nhanh.',
+        href: '/lop-mo-phong',
+      },
+      {
+        icon: '📄',
+        title: 'Xuất bảng phân bổ phòng OSCE trên phiếu PDF E-Office',
+        description:
+          'Bổ sung Mục 11 trong Biểu mẫu 3 của phiếu xuất PDF ký số E-Office (có escapeHtml chống vỡ bảng/XSS) và hiển thị bảng chi tiết ngay trên danh sách lớp mô phỏng.',
+        href: '/lop-mo-phong',
+      },
+    ],
+  },
+  {
+    version: '0.10.2',
     releasedAt: '18/12/2026',
     title: 'Kiểm tra luồng phiếu trình & đồng bộ E-Office',
     summary:

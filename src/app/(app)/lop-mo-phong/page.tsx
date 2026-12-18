@@ -11,6 +11,7 @@ import { useApp } from '@/components/AppProvider';
 import { Badge, Card, KpiCard, Modal, PageHeader } from '@/components/ui';
 import { parseModelItems, parseChecklistItems, type SimPdfModelItem } from '@/lib/sim-pdf';
 import {
+  type OsceRoomConfig,
   type SimSessionItem,
   WEEKDAY_OPTIONS,
   computeItemTotal,
@@ -19,11 +20,14 @@ import {
   isSimClassLocked,
   isSimSessionStarted,
   normalizeSimSessions,
+  parseOsceRoomConfigs,
   parseSimSessions,
   resolveSessionRoom,
   resolveSessionKtv,
   simSessionLabel,
   summarizeSimSchedule,
+  syncOsceRoomConfigs,
+  validateOsceRoomConfigs,
   validateSimSessions,
 } from '@/core/sim-sessions';
 
@@ -108,6 +112,8 @@ export default function SimClassesPage() {
     muc_tieu_dao_tao: '1. Nhận diện các mốc giải phẫu gan mật tụy lách trên siêu âm 2D.\n2. Thực hiện đo đạc kích thước tạng và nhận diện dịch tự do ổ bụng.\n3. Rèn luyện kỹ năng giao tiếp và thao tác chuẩn mực trên người bệnh.',
     ky_nang_mong_doi: 'Cầm đầu dò đúng tư thế, quét lát cắt chuẩn hạ sườn phải và mặt cắt dưới mũi ức, thao tác điều chỉnh gain/depth chính xác.',
     thiet_bi_yeu_cau: '2 Máy siêu âm Doppler 4D + 2 Mô hình thực hành siêu âm bụng',
+    room_ids: [] as string[],
+    osce_room_configs: [] as OsceRoomConfig[],
     items: [
       { loai: 'mo_hinh' as const, ten: 'Mô hình thực hành siêu âm bụng tổng quát', dvt: 'Mô hình', sl_nhom: 1, sl_tong: 2, ghi_chu: 'Cần đầu dò convex' },
       { loai: 'dung_cu' as const, ten: 'Máy siêu âm màu Doppler 4D Voluson E8', dvt: 'Máy', sl_nhom: 1, sl_tong: 2, ghi_chu: 'Cài sẵn preset bụng tổng quát' },
@@ -118,6 +124,7 @@ export default function SimClassesPage() {
   // Review Form Data
   const [techForm, setTechForm] = useState({
     room_ids: [] as string[],
+    osce_room_configs: [] as OsceRoomConfig[],
     ktv_phu_trach: '',
     equipment_ids: [] as string[],
     consumables: [] as { consumable_id: string; so_luong: number; ghi_chu: string }[],
@@ -143,6 +150,30 @@ export default function SimClassesPage() {
 
   const daysAheadForm = diffDaysYmd(today, form.ngay);
   const isLateForm = daysAheadForm < settings.HAN_DANG_KY_MO_PHONG_NGAY;
+
+  const createCampusRooms = useMemo(() => {
+    const anchor = isRecurring && sessions.length > 0 ? sessions[0] : null;
+    const checkNgay = anchor ? anchor.ngay : form.ngay;
+    const checkBd = anchor ? anchor.gio_bd : form.gio_bd;
+    const checkKt = anchor ? anchor.gio_kt : form.gio_kt;
+    return db.Rooms.filter((r) => r.campus_id === form.campus_id && r.kich_hoat)
+      .sort((a, b) => {
+        const aOsce = /osce|mô phỏng/i.test(`${a.ten} ${a.loai}`) ? 0 : 1;
+        const bOsce = /osce|mô phỏng/i.test(`${b.ten} ${b.loai}`) ? 0 : 1;
+        return aOsce - bOsce || a.ten.localeCompare(b.ten, 'vi');
+      })
+      .map((r) => {
+        const conflicts =
+          checkNgay && checkBd && checkKt
+            ? findRoomConflicts(
+                { id: '__NEW_SIM__', ngay: checkNgay, gio_bd: checkBd, gio_kt: checkKt, room_ids: [r.room_id] },
+                db.Sessions,
+                db.SimClasses
+              )
+            : [];
+        return { room: r, conflict: conflicts[0] || null };
+      });
+  }, [db.Rooms, db.Sessions, db.SimClasses, form.campus_id, form.ngay, form.gio_bd, form.gio_kt, isRecurring, sessions]);
 
   const reviewRooms = useMemo(() => {
     if (!techReviewing) return [];
@@ -210,6 +241,7 @@ export default function SimClassesPage() {
     setTechReviewing(sc);
     setTechForm({
       room_ids: initialRooms,
+      osce_room_configs: syncOsceRoomConfigs(initialRooms, parseOsceRoomConfigs(sc.cau_hinh_phong_osce_json)),
       ktv_phu_trach: sc.ktv_phu_trach || technicians[0]?.user_id || user.user_id,
       equipment_ids: linked,
       consumables: linkedConsumables,
@@ -231,6 +263,15 @@ export default function SimClassesPage() {
       const err = validateSimSessions(sessions);
       if (err) {
         alert(err);
+        return;
+      }
+    }
+    if (form.room_ids.length >= 2) {
+      const roomNameMap = new Map(db.Rooms.map((r) => [r.room_id, r.ten]));
+      const osceErr = validateOsceRoomConfigs(form.room_ids, form.osce_room_configs, roomNameMap);
+      if (osceErr) {
+        alert(osceErr);
+        setWizardStep(2);
         return;
       }
     }
@@ -256,6 +297,8 @@ export default function SimClassesPage() {
       muc_tieu_dao_tao: form.muc_tieu_dao_tao,
       ky_nang_mong_doi: form.ky_nang_mong_doi,
       thiet_bi_yeu_cau: form.thiet_bi_yeu_cau,
+      room_ids: form.room_ids,
+      osce_room_configs: form.osce_room_configs,
       danh_muc_mo_hinh_json: JSON.stringify(form.items),
       danh_sach_buoi: isRecurring && sessions.length > 0 ? sessions : undefined,
     };
@@ -270,6 +313,7 @@ export default function SimClassesPage() {
     if (res.ok) {
       setCreateOpen(false);
       setWizardStep(1);
+      setForm((prev) => ({ ...prev, room_ids: [], osce_room_configs: [] }));
     }
   }
 
@@ -277,6 +321,14 @@ export default function SimClassesPage() {
   async function handleTechReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!techReviewing) return;
+    if (techForm.trang_thai !== 'Từ chối' && techForm.room_ids.length >= 2) {
+      const roomNameMap = new Map(db.Rooms.map((r) => [r.room_id, r.ten]));
+      const osceErr = validateOsceRoomConfigs(techForm.room_ids, techForm.osce_room_configs, roomNameMap);
+      if (osceErr) {
+        alert(osceErr);
+        return;
+      }
+    }
     const overridesList = Object.entries(techOverrides)
       .filter(([_, val]) => val.room_id || val.ktv_phu_trach)
       .map(([b, val]) => ({ buoi_so: Number(b), room_id: val.room_id, ktv_phu_trach: val.ktv_phu_trach }));
@@ -287,6 +339,7 @@ export default function SimClassesPage() {
         sim_id: techReviewing.sim_id,
         decision: techForm.trang_thai === 'Từ chối' ? 'Từ chối' : 'Đã duyệt',
         room_ids: techForm.room_ids,
+        osce_room_configs: techForm.osce_room_configs,
         equipment_ids: techForm.equipment_ids,
         consumables: techForm.consumables.filter((c) => c.consumable_id && c.so_luong > 0),
         ktv_phu_trach: techForm.ktv_phu_trach,
@@ -671,6 +724,43 @@ export default function SimClassesPage() {
                       </div>
                     </div>
 
+                    {/* Bảng phân bổ nội dung từng phòng OSCE (khi chọn nhiều phòng) */}
+                    {(() => {
+                      const osceConfigs = parseOsceRoomConfigs(sc.cau_hinh_phong_osce_json);
+                      if (osceConfigs.length === 0) return null;
+                      return (
+                        <div className="p-3 bg-indigo-50/40 rounded-lg border border-indigo-200 space-y-1.5 text-xs">
+                          <div className="font-bold text-indigo-900">
+                            🏥 Nội dung chi tiết theo từng phòng OSCE ({osceConfigs.length} phòng):
+                          </div>
+                          <div className="overflow-x-auto border border-indigo-200/80 rounded bg-white">
+                            <table className="w-full text-xs">
+                              <thead className="bg-indigo-50/80 text-indigo-900 font-bold border-b border-indigo-200">
+                                <tr>
+                                  <th className="p-1.5 text-left w-36">Phòng OSCE</th>
+                                  <th className="p-1.5 text-left">Kịch bản / Trạm</th>
+                                  <th className="p-1.5 text-left">Bệnh nhân chuẩn</th>
+                                  <th className="p-1.5 text-left">Thiết bị / Mô hình</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {osceConfigs.map((cfg) => (
+                                  <tr key={cfg.room_id} className="hover:bg-indigo-50/20">
+                                    <td className="p-1.5 font-bold text-indigo-900">
+                                      {roomMap.get(cfg.room_id)?.ten || cfg.room_id}
+                                    </td>
+                                    <td className="p-1.5 text-slate-800">{cfg.kich_ban || '—'}</td>
+                                    <td className="p-1.5 text-slate-700">{cfg.benh_nhan_chuan || '—'}</td>
+                                    <td className="p-1.5 text-slate-700">{cfg.thiet_bi_mo_hinh || '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     {/* Chi tiết từng buổi học khi mở rộng */}
                     {isMulti && expandedSims[sc.sim_id] && (
                       <div className="p-3 bg-teal-50/40 rounded-lg border border-teal-200 space-y-1.5 text-xs">
@@ -1043,7 +1133,9 @@ export default function SimClassesPage() {
                       <label className={labelCls}>Cơ sở thực hành *</label>
                       <select
                         value={form.campus_id}
-                        onChange={(e) => setForm({ ...form, campus_id: e.target.value })}
+                        onChange={(e) =>
+                          setForm({ ...form, campus_id: e.target.value, room_ids: [], osce_room_configs: [] })
+                        }
                         className={inputCls}
                       >
                         {db.Campuses.map((c) => (
@@ -1108,7 +1200,9 @@ export default function SimClassesPage() {
                       <div className="w-48">
                         <select
                           value={form.campus_id}
-                          onChange={(e) => setForm({ ...form, campus_id: e.target.value })}
+                          onChange={(e) =>
+                            setForm({ ...form, campus_id: e.target.value, room_ids: [], osce_room_configs: [] })
+                          }
                           className="w-full text-xs border border-teal-300 rounded px-2 py-1 bg-white font-semibold"
                         >
                           {db.Campuses.map((c) => (
@@ -1302,6 +1396,70 @@ export default function SimClassesPage() {
                   </div>
                 )}
 
+                {/* Chọn phòng OSCE / Phòng mô phỏng dự kiến (Hỗ trợ đa phòng) */}
+                <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-indigo-950">
+                      🏥 Đăng ký phòng OSCE / Phòng mô phỏng dự kiến (có thể chọn nhiều phòng)
+                    </label>
+                    {form.room_ids.length > 0 && (
+                      <span className="text-2xs font-bold text-indigo-800 bg-white px-2 py-0.5 rounded border border-indigo-200">
+                        Đã chọn {form.room_ids.length} phòng:{' '}
+                        {form.room_ids.map((id) => roomMap.get(id)?.ten || id).join(' + ')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-h-36 overflow-y-auto border border-indigo-200/80 rounded-lg bg-white divide-y divide-slate-100">
+                    {createCampusRooms.length === 0 ? (
+                      <div className="p-2.5 text-xs text-slate-500">Không có phòng khả dụng tại cơ sở này.</div>
+                    ) : (
+                      createCampusRooms.map(({ room, conflict }) => {
+                        const checked = form.room_ids.includes(room.room_id);
+                        return (
+                          <label
+                            key={room.room_id}
+                            className="flex items-center justify-between px-3 py-1.5 text-xs hover:bg-indigo-50/40 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const nextRooms = e.target.checked
+                                    ? [...form.room_ids, room.room_id]
+                                    : form.room_ids.filter((x) => x !== room.room_id);
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    room_ids: nextRooms,
+                                    osce_room_configs: syncOsceRoomConfigs(nextRooms, prev.osce_room_configs),
+                                  }));
+                                }}
+                                className="accent-indigo-700"
+                              />
+                              <span className="font-semibold text-slate-800">{room.ten}</span>
+                              <span className="text-slate-500">
+                                · {room.loai} (Sức chứa {room.suc_chua})
+                              </span>
+                            </span>
+                            <span>
+                              {conflict ? (
+                                <span className="text-amber-600 font-medium">Trùng: {conflict.label || conflict.id}</span>
+                              ) : (
+                                <span className="text-emerald-600 font-medium">Trống lịch</span>
+                              )}
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                  {form.room_ids.length >= 2 && (
+                    <div className="text-xs text-indigo-900 bg-indigo-100/70 px-2.5 py-1.5 rounded border border-indigo-200">
+                      ℹ️ Bạn đang chọn <strong>{form.room_ids.length} phòng OSCE</strong>. Ở <strong>Bước 2</strong>, vui lòng gắn nội dung riêng cho từng phòng (<strong>Kịch bản</strong>, <strong>Bệnh nhân chuẩn</strong>, <strong>Thiết bị mô hình</strong>).
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className={labelCls}>Tổng số học viên dự kiến *</label>
@@ -1372,6 +1530,114 @@ export default function SimClassesPage() {
             {/* BƯỚC 2: BỆNH NHÂN CHUẨN & MỤC TIÊU LÂM SÀNG (MẪU 3) */}
             {wizardStep === 2 && (
               <div className="space-y-4">
+                {form.room_ids.length >= 2 && (
+                  <div className="p-3.5 rounded-xl border-2 border-indigo-300 bg-indigo-50/50 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-indigo-950 uppercase">
+                          🏥 Nội dung từng phòng OSCE ({form.room_ids.length} phòng đã chọn) *
+                        </div>
+                        <div className="text-2xs text-indigo-800">
+                          Bắt buộc gắn đủ Kịch bản, Bệnh nhân chuẩn và Thiết bị/Mô hình cho từng phòng khi đăng ký nhiều phòng.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const first = form.osce_room_configs[0];
+                          if (!first) return;
+                          setForm((prev) => ({
+                            ...prev,
+                            osce_room_configs: prev.osce_room_configs.map((c, idx) =>
+                              idx === 0
+                                ? c
+                                : {
+                                    ...c,
+                                    kich_ban: c.kich_ban || first.kich_ban,
+                                    benh_nhan_chuan: c.benh_nhan_chuan || first.benh_nhan_chuan,
+                                    thiet_bi_mo_hinh: c.thiet_bi_mo_hinh || first.thiet_bi_mo_hinh,
+                                  }
+                            ),
+                          }));
+                        }}
+                        className="text-2xs font-bold px-2.5 py-1 rounded bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                      >
+                        📋 Sao chép từ phòng đầu cho phòng trống
+                      </button>
+                    </div>
+                    <div className="space-y-2.5">
+                      {form.osce_room_configs.map((cfg, idx) => {
+                        const rObj = roomMap.get(cfg.room_id);
+                        return (
+                          <div key={cfg.room_id} className="p-3 rounded-lg bg-white border border-indigo-200 space-y-2">
+                            <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
+                              <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">Phòng {idx + 1}</span>
+                              <span>{rObj?.ten || cfg.room_id}</span>
+                              {rObj?.loai && <span className="font-normal text-slate-500">({rObj.loai})</span>}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div>
+                                <label className="block text-2xs font-bold text-slate-700 mb-0.5">Kịch bản / Trạm OSCE *</label>
+                                <input
+                                  required
+                                  value={cfg.kich_ban}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      osce_room_configs: prev.osce_room_configs.map((c) =>
+                                        c.room_id === cfg.room_id ? { ...c, kich_ban: val } : c
+                                      ),
+                                    }));
+                                  }}
+                                  placeholder="VD: Trạm 1 - Khai thác bệnh sử đau ngực"
+                                  className="w-full text-xs border border-slate-300 rounded px-2 py-1.5"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-2xs font-bold text-slate-700 mb-0.5">Bệnh nhân chuẩn (SP) *</label>
+                                <input
+                                  required
+                                  value={cfg.benh_nhan_chuan}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      osce_room_configs: prev.osce_room_configs.map((c) =>
+                                        c.room_id === cfg.room_id ? { ...c, benh_nhan_chuan: val } : c
+                                      ),
+                                    }));
+                                  }}
+                                  placeholder="VD: 1 BNC nam 55 tuổi / Không dùng BNC"
+                                  className="w-full text-xs border border-slate-300 rounded px-2 py-1.5"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-2xs font-bold text-slate-700 mb-0.5">Thiết bị / Mô hình *</label>
+                                <input
+                                  required
+                                  value={cfg.thiet_bi_mo_hinh}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      osce_room_configs: prev.osce_room_configs.map((c) =>
+                                        c.room_id === cfg.room_id ? { ...c, thiet_bi_mo_hinh: val } : c
+                                      ),
+                                    }));
+                                  }}
+                                  placeholder="VD: SimMan 3G + Máy đo ECG 12 chuyển đạo"
+                                  className="w-full text-xs border border-slate-300 rounded px-2 py-1.5"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1.5 uppercase">
                     1. Bệnh nhân chuẩn (Standardized Patient / Simulator)
@@ -1460,7 +1726,17 @@ export default function SimClassesPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setWizardStep(3)}
+                    onClick={() => {
+                      if (form.room_ids.length >= 2) {
+                        const roomNameMap = new Map(db.Rooms.map((r) => [r.room_id, r.ten]));
+                        const osceErr = validateOsceRoomConfigs(form.room_ids, form.osce_room_configs, roomNameMap);
+                        if (osceErr) {
+                          alert(osceErr);
+                          return;
+                        }
+                      }
+                      setWizardStep(3);
+                    }}
                     className="px-5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
                   >
                     Tiếp tục: Bước 3 (Bảng Dự Trù Vật Tư Mẫu 1) →
@@ -1776,7 +2052,11 @@ export default function SimClassesPage() {
                             const next = e.target.checked
                               ? [...techForm.room_ids, room.room_id]
                               : techForm.room_ids.filter((x) => x !== room.room_id);
-                            setTechForm({ ...techForm, room_ids: next });
+                            setTechForm({
+                              ...techForm,
+                              room_ids: next,
+                              osce_room_configs: syncOsceRoomConfigs(next, techForm.osce_room_configs),
+                            });
                           }}
                           className="accent-teal-700"
                         />
@@ -1797,6 +2077,95 @@ export default function SimClassesPage() {
                 })}
               </div>
             </div>
+
+            {techForm.room_ids.length >= 2 && (
+              <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-indigo-950">
+                    🏥 Nội dung từng phòng OSCE ({techForm.room_ids.length} phòng — bắt buộc đủ Kịch bản, BNC, Thiết bị) *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = techForm.osce_room_configs[0];
+                      if (!first) return;
+                      setTechForm((prev) => ({
+                        ...prev,
+                        osce_room_configs: prev.osce_room_configs.map((c, idx) =>
+                          idx === 0
+                            ? c
+                            : {
+                                ...c,
+                                kich_ban: c.kich_ban || first.kich_ban,
+                                benh_nhan_chuan: c.benh_nhan_chuan || first.benh_nhan_chuan,
+                                thiet_bi_mo_hinh: c.thiet_bi_mo_hinh || first.thiet_bi_mo_hinh,
+                              }
+                        ),
+                      }));
+                    }}
+                    className="text-2xs font-bold px-2 py-0.5 rounded bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                  >
+                    📋 Sao chép phòng đầu
+                  </button>
+                </div>
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {techForm.osce_room_configs.map((cfg, idx) => (
+                    <div key={cfg.room_id} className="p-2.5 rounded-lg bg-white border border-indigo-200 space-y-1.5">
+                      <div className="text-xs font-bold text-indigo-900">
+                        #{idx + 1} {roomMap.get(cfg.room_id)?.ten || cfg.room_id}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          required={techForm.trang_thai !== 'Từ chối'}
+                          value={cfg.kich_ban}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTechForm((prev) => ({
+                              ...prev,
+                              osce_room_configs: prev.osce_room_configs.map((c) =>
+                                c.room_id === cfg.room_id ? { ...c, kich_ban: val } : c
+                              ),
+                            }));
+                          }}
+                          placeholder="Kịch bản / Trạm OSCE *"
+                          className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+                        />
+                        <input
+                          required={techForm.trang_thai !== 'Từ chối'}
+                          value={cfg.benh_nhan_chuan}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTechForm((prev) => ({
+                              ...prev,
+                              osce_room_configs: prev.osce_room_configs.map((c) =>
+                                c.room_id === cfg.room_id ? { ...c, benh_nhan_chuan: val } : c
+                              ),
+                            }));
+                          }}
+                          placeholder="Bệnh nhân chuẩn (SP) *"
+                          className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+                        />
+                        <input
+                          required={techForm.trang_thai !== 'Từ chối'}
+                          value={cfg.thiet_bi_mo_hinh}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTechForm((prev) => ({
+                              ...prev,
+                              osce_room_configs: prev.osce_room_configs.map((c) =>
+                                c.room_id === cfg.room_id ? { ...c, thiet_bi_mo_hinh: val } : c
+                              ),
+                            }));
+                          }}
+                          placeholder="Thiết bị / Mô hình *"
+                          className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className={labelCls}>Gán thiết bị mô hình (Tự động chặn thiết bị hỏng / trùng giờ)</label>
