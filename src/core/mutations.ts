@@ -1,5 +1,5 @@
 import { dispatchLeastUsedEquipment } from './equipment-dispatch';
-import type { Rec, TableName } from './schema';
+import { normalizeAttendeeEmails, type Rec, type TableName } from './schema';
 import {
   type DatabaseSnapshot,
   type EscalationRecord,
@@ -441,6 +441,7 @@ export function executeAction(
           ghi_chu: String(payload.ghi_chu || '').trim(),
           tao_boi: actor.user_id,
           cap_nhat_luc: nowIso,
+          khach_moi_emails: normalizeAttendeeEmails(payload.khach_moi_emails),
         };
         currentSessions.push(rec);
         created.push(rec);
@@ -553,6 +554,10 @@ export function executeAction(
         room_id,
         ghi_chu: String(payload.ghi_chu ?? existing.ghi_chu),
         cap_nhat_luc: nowIso,
+        khach_moi_emails:
+          payload.khach_moi_emails !== undefined
+            ? normalizeAttendeeEmails(payload.khach_moi_emails)
+            : normalizeAttendeeEmails(existing.khach_moi_emails),
       });
       recordAudit(store, actor, 'UPDATE_SESSION', 'Sessions', session_id, existing, updated, now);
       const lecturer = db.Users.find((u) => u.user_id === updated.giang_vien_id);

@@ -23,8 +23,112 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
     expect(ctx.getSessionAttendeesEmails_({ giang_vien_id: 'U2', loai: 'Giảng dạy' }, db)).toEqual(['x@gmail.com']);
   });
 
-  it('họp: không trùng, không add organizer làm khách', () => {
-    expect(ctx.getSessionAttendeesEmails_({ loai: 'Họp' }, db)).toEqual(['bstien@pnt.edu.vn']);
+  it('họp: mời đúng đủ 18 nhân sự chính thức CECICS, loại trừ organizer và người ngoài (thanhdtn)', () => {
+    const dbWithExternal = {
+      Users: [
+        ...db.Users,
+        { user_id: 'U4', email: 'thanhdtn@pnt.edu.vn', don_vi: 'BAN_LANH_DAO', vai_tro: ['LANH_DAO', 'TRUONG_DON_VI'] },
+      ],
+    };
+    const attendees = ctx.getSessionAttendeesEmails_({ loai: 'Họp', giang_vien_id: 'U-CECICS-ALL' }, dbWithExternal);
+    expect(attendees).toHaveLength(18);
+    expect(attendees).toContain('bstien@pnt.edu.vn');
+    expect(attendees).toContain('nguyenngocphuongthu@pnt.edu.vn');
+    expect(attendees).not.toContain('cecics@pnt.edu.vn');
+    expect(attendees).not.toContain('thanhdtn@pnt.edu.vn');
+    expect(attendees).not.toContain('thunnp@pnt.edu.vn');
+  });
+
+  it('Advanced Calendar API (Calendar.Events): tạo/cập nhật/xóa luôn truyền sendUpdates: none', () => {
+    const inserted: any[] = [];
+    const patched: any[] = [];
+    const removed: any[] = [];
+    const apiCtx: Record<string, any> = {
+      Calendar: {
+        Events: {
+          get: (_calId: string, id: string) =>
+            id === 'existing123'
+              ? {
+                  id: 'existing123',
+                  status: 'confirmed',
+                  organizer: { email: 'cecics@pnt.edu.vn' },
+                  summary: '[Họp CECICS] Old',
+                  start: { dateTime: '2026-12-23T13:46:00+07:00' },
+                  end: { dateTime: '2026-12-23T15:46:00+07:00' },
+                  location: 'Old',
+                  description: 'Old',
+                  colorId: '9',
+                  attendees: [{ email: 'thanhdtn@pnt.edu.vn' }],
+                  extendedProperties: { private: { cecics_session_id: 'B-2026-0003' } },
+                }
+              : null,
+          list: () => ({ items: [] }),
+          insert: (body: any, calId: string, opts: any) => {
+            inserted.push({ body, calId, opts });
+            return { id: 'new456' };
+          },
+          patch: (body: any, calId: string, id: string, opts: any) => {
+            patched.push({ body, calId, id, opts });
+            return { id };
+          },
+          remove: (calId: string, id: string, opts: any) => {
+            removed.push({ calId, id, opts });
+          },
+        },
+      },
+    };
+    vm.createContext(apiCtx);
+    vm.runInContext(readFileSync('apps-script/src/calendar.js', 'utf8'), apiCtx);
+
+    const updatedRows: any[] = [];
+    const mockStore = {
+      getAll: () => ({ Users: [], Rooms: [], Sessions: [] }),
+      update: (_table: string, id: string, patch: any) => updatedRows.push({ id, patch }),
+    };
+    const meetingSession = {
+      session_id: 'B-2026-0003',
+      loai: 'Họp',
+      he: 'Hành chính',
+      hoc_phan: 'Họp định kỳ',
+      bai_giang: 'Họp định kỳ',
+      lop: 'Toàn thể nhân sự Trung tâm CECICS',
+      ngay: '2026-12-23',
+      gio_bd: '14:00',
+      gio_kt: '16:00',
+      campus_id: 'TN',
+      giang_vien_id: 'U-CECICS-ALL',
+      calendar_event_id: 'existing123@google.com',
+    };
+    const newSession = { ...meetingSession, session_id: 'B-2027-NEW', calendar_event_id: '' };
+
+    apiCtx.applyCalendarEffectsLocked_(mockStore, {}, [
+      { op: 'upsert', session: meetingSession, roomName: 'Phòng họp' },
+      { op: 'upsert', session: newSession, roomName: 'Phòng họp' },
+      { op: 'delete', session: meetingSession },
+    ]);
+
+    expect(patched).toHaveLength(1);
+    expect(patched[0].opts).toEqual({ sendUpdates: 'none' });
+    expect(patched[0].body.attendees).toHaveLength(18);
+    expect(patched[0].body.attendees.map((a: any) => a.email)).not.toContain('thanhdtn@pnt.edu.vn');
+    expect(patched[0].body.start.dateTime).toBe('2026-12-23T14:00:00+07:00');
+
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0].opts).toEqual({ sendUpdates: 'none' });
+    expect(updatedRows).toContainEqual({ id: 'B-2027-NEW', patch: { calendar_event_id: 'new456@google.com' } });
+
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toEqual({ calId: 'cecics@pnt.edu.vn', id: 'existing123', opts: { sendUpdates: 'none' } });
+  });
+
+  it('parseCell khôi phục chính xác giờ 14:00 từ Date mốc 1899 (Saigon LMT) không trôi -7 phút', async () => {
+    const { parseCell } = await import('../src/core/schema');
+    // 14:00 giờ Sài Gòn 1899 (UTC+07:06:30) = 06:53:30Z
+    const d1899 = new Date('1899-12-30T06:53:30.000Z');
+    expect(parseCell('string', d1899, 'gio_bd')).toBe('14:00');
+    expect(parseCell('string', '1899-12-30T06:53:30.000Z', 'gio_bd')).toBe('14:00');
+    // 16:00 giờ Sài Gòn 1899 = 08:53:30Z
+    expect(parseCell('string', new Date('1899-12-30T08:53:30.000Z'), 'gio_kt')).toBe('16:00');
   });
 
   it('generateSessionIcs: bao gồm liên kết hoán đổi lịch giảng khi loai === Giảng dạy', async () => {
@@ -127,5 +231,93 @@ describe('GAS calendar guest list (1 người = 1 email, organizer cecics)', () 
     // Chế độ 'type' vẫn giữ màu loại/trạng thái phòng
     expect(getSessionCalendarColor({ lop: 'Y2023A', loai: 'Coi thi', room_id: 'P1' }, 'type').bg).toBe('#7c3aed');
     expect(getSessionCalendarColor({ lop: 'Y2023A', loai: 'Giảng dạy', room_id: '' }, 'type').bg).toBe('#d97706');
+  });
+
+  it('multi-add khach_moi_emails: cộng thêm vào attendees trên Calendar (Họp & Giảng dạy), dedup & loại organizer', () => {
+    const meetingAttendees = ctx.getSessionAttendeesEmails_(
+      {
+        loai: 'Họp',
+        giang_vien_id: 'U-CECICS-ALL',
+        khach_moi_emails: ['THANHDTN@pnt.edu.vn', 'guest@gmail.com', 'bstien@pnt.edu.vn', 'cecics@pnt.edu.vn'],
+      },
+      db
+    );
+    expect(meetingAttendees).toHaveLength(20); // 18 NV CECICS + thanhdtn + guest (bstien dedup, cecics bị loại)
+    expect(meetingAttendees).toContain('thanhdtn@pnt.edu.vn');
+    expect(meetingAttendees).toContain('guest@gmail.com');
+    expect(meetingAttendees).not.toContain('cecics@pnt.edu.vn');
+
+    const teachAttendees = ctx.getSessionAttendeesEmails_(
+      {
+        loai: 'Giảng dạy',
+        giang_vien_id: 'U1',
+        khach_moi_emails: 'co@pnt.edu.vn, observer@gmail.com; bstien@pnt.edu.vn',
+      },
+      db
+    );
+    expect(teachAttendees).toEqual(['bstien@pnt.edu.vn', 'co@pnt.edu.vn', 'observer@gmail.com']);
+  });
+
+  it('schema & mutations: normalizeAttendeeEmails, fromRow/toRow tương thích ngược và giữ khach_moi_emails khi kéo thả', async () => {
+    const { normalizeAttendeeEmails, fromRow, toRow } = await import('../src/core/schema');
+    const { executeAction, createMemoryDataStore } = await import('../src/core/mutations');
+    const { buildCleanDb } = await import('../src/lib/mock-seed');
+
+    expect(
+      normalizeAttendeeEmails(['  A@pnt.edu.vn ', 'b@gmail.com', 'a@pnt.edu.vn', 'cecics@pnt.edu.vn', 'not-an-email'])
+    ).toEqual(['a@pnt.edu.vn', 'b@gmail.com']);
+
+    // Dòng cũ trên Google Sheets chưa có cột 19 vẫn parse thành mảng rỗng
+    const legacyRow = ['B-2026-9999', 'Họp', 'Hành chính', 'CECICS', 'Họp', 'ALL', '2026-12-23', '14:00', '16:00', 'HH', 'U-CECICS-ALL', 'P1', 'Đã lên lịch', '', 'Chờ phản hồi', '', 'U1', '2026-12-18T00:00:00Z'];
+    const parsedLegacy = fromRow('Sessions', legacyRow);
+    expect(parsedLegacy.khach_moi_emails).toEqual([]);
+
+    const roundTrip = fromRow('Sessions', toRow('Sessions', { ...parsedLegacy, khach_moi_emails: ['thanhdtn@pnt.edu.vn', 'khach@gmail.com'] }));
+    expect(roundTrip.khach_moi_emails).toEqual(['thanhdtn@pnt.edu.vn', 'khach@gmail.com']);
+
+    const dbSnap = buildCleanDb();
+    const admin = dbSnap.Users.find((u) => u.vai_tro.includes('ADMIN')) || dbSnap.Users[0];
+    const store = createMemoryDataStore(dbSnap);
+
+    const created = executeAction(
+      store,
+      'createSession',
+      {
+        loai: 'Họp',
+        he: 'Hành chính',
+        hoc_phan: 'CECICS',
+        bai_giang: 'Họp mở rộng',
+        lop: 'Toàn thể nhân sự Trung tâm CECICS',
+        ngay: '2026-12-30',
+        gio_bd: '14:00',
+        gio_kt: '16:00',
+        campus_id: 'HH',
+        giang_vien_id: 'U-CECICS-ALL',
+        room_id: '',
+        ghi_chu: '',
+        khach_moi_emails: ['thanhdtn@pnt.edu.vn', 'guest@gmail.com'],
+      },
+      admin.email
+    );
+    const createdRec = (created.data as any[])[0];
+    expect(createdRec.khach_moi_emails).toEqual(['thanhdtn@pnt.edu.vn', 'guest@gmail.com']);
+
+    // Kéo thả đổi giờ (không truyền khach_moi_emails) phải giữ nguyên danh sách khách mời cũ
+    const dragged = executeAction(
+      store,
+      'updateSession',
+      { session_id: createdRec.session_id, gio_bd: '14:30', gio_kt: '16:30' },
+      admin.email
+    );
+    expect((dragged.data as any).khach_moi_emails).toEqual(['thanhdtn@pnt.edu.vn', 'guest@gmail.com']);
+
+    // Cập nhật rõ ràng khach_moi_emails sẽ thay thế bằng danh sách mới
+    const updated = executeAction(
+      store,
+      'updateSession',
+      { session_id: createdRec.session_id, khach_moi_emails: ['khach2@pnt.edu.vn'] },
+      admin.email
+    );
+    expect((updated.data as any).khach_moi_emails).toEqual(['khach2@pnt.edu.vn']);
   });
 });

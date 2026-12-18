@@ -33,6 +33,7 @@ import {
   simSessionLabel,
   type SimSessionItem,
 } from '@/core/sim-sessions';
+import { normalizeAttendeeEmails } from '@/core/schema';
 import {
   ROLES,
   SESSION_PROGRAMS,
@@ -45,6 +46,7 @@ import { useApp } from '@/components/AppProvider';
 import { Badge, Card, Modal, PageHeader } from '@/components/ui';
 import { AiAdvisorModal } from '@/components/AiAdvisorModal';
 import { EmailScheduleSyncModal } from '@/components/EmailScheduleSyncModal';
+import { SessionAttendeesPicker } from '@/components/SessionAttendeesPicker';
 import { extractWeeklyScheduleItems, formatDmy, getWeekList } from '@/lib/weekly-schedule-print';
 
 type FormState = {
@@ -60,6 +62,7 @@ type FormState = {
   giang_vien_id: string;
   room_id: string;
   ghi_chu: string;
+  khach_moi_emails: string[];
   repeatWeeks: number;
 };
 
@@ -134,6 +137,7 @@ export default function SchedulePage() {
     giang_vien_id: '',
     room_id: '',
     ghi_chu: '',
+    khach_moi_emails: [],
     repeatWeeks: 1,
   });
 
@@ -580,6 +584,7 @@ export default function SchedulePage() {
       giang_vien_id: lecturers[0]?.user_id || '',
       room_id: '',
       ghi_chu: '',
+      khach_moi_emails: [],
       repeatWeeks: 1,
     });
     setModalOpen(true);
@@ -603,6 +608,7 @@ export default function SchedulePage() {
       giang_vien_id: s.giang_vien_id,
       room_id: duplicate ? '' : s.room_id,
       ghi_chu: s.ghi_chu,
+      khach_moi_emails: normalizeAttendeeEmails(s.khach_moi_emails),
       repeatWeeks: 1,
     });
     setModalOpen(true);
@@ -1450,6 +1456,14 @@ export default function SchedulePage() {
                             <td className="py-2.5 pr-3 text-slate-700 whitespace-nowrap">
                               <div className="font-medium">{gvName}</div>
                               {gv?.email && <div className="text-[11px] text-slate-400">{gv.email}</div>}
+                              {s.khach_moi_emails && s.khach_moi_emails.length > 0 && (
+                                <div
+                                  className="mt-0.5 inline-flex items-center rounded-full bg-teal-50 border border-teal-200 px-1.5 py-0.2 text-[10.5px] font-semibold text-teal-800"
+                                  title={`Thành viên tham dự thêm: ${s.khach_moi_emails.join(', ')}`}
+                                >
+                                  +{s.khach_moi_emails.length} khách mời
+                                </div>
+                              )}
                             </td>
                             <td className="py-2.5 pr-3 whitespace-nowrap">
                               <div className="text-xs font-medium text-slate-500">{s.campus_id}</div>
@@ -1711,6 +1725,14 @@ export default function SchedulePage() {
               </div>
             )}
           </div>
+
+          <SessionAttendeesPicker
+            users={db.Users}
+            value={form.khach_moi_emails}
+            onChange={(emails) => setForm({ ...form, khach_moi_emails: emails })}
+            loai={form.loai}
+            primaryLecturerId={form.giang_vien_id}
+          />
 
           <div>
             <label className={labelCls}>Ghi chú</label>

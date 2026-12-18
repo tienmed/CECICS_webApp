@@ -5,10 +5,23 @@ function createSheetsStore_(spreadsheet) {
   var core = CECICS_CORE;
 
   function getSheet_(tableName) {
+    var cols = core.columnsOf(tableName);
     var sheet = spreadsheet.getSheetByName(tableName);
     if (!sheet) {
       sheet = spreadsheet.insertSheet(tableName);
-      sheet.appendRow(core.columnsOf(tableName));
+      sheet.appendRow(cols);
+      return sheet;
+    }
+    // Tự động bổ sung tên cột mới ở cuối header khi schema mở rộng (vd: khach_moi_emails)
+    if (sheet.getLastRow() >= 1) {
+      if (sheet.getMaxColumns() < cols.length) {
+        sheet.insertColumnsAfter(sheet.getMaxColumns(), cols.length - sheet.getMaxColumns());
+      }
+      var lastCol = sheet.getLastColumn();
+      if (lastCol < cols.length) {
+        var missingHeaders = cols.slice(lastCol);
+        sheet.getRange(1, lastCol + 1, 1, missingHeaders.length).setValues([missingHeaders]);
+      }
     }
     return sheet;
   }
@@ -28,6 +41,17 @@ function createSheetsStore_(spreadsheet) {
     return out;
   }
 
+  function writeRowPreserveText_(sheet, rowIndex, cols, rowValues) {
+    var range = sheet.getRange(rowIndex, 1, 1, cols.length);
+    for (var c = 0; c < cols.length; c++) {
+      var colName = String(cols[c] || '').toLowerCase();
+      if (colName.indexOf('ngay') === 0 || colName.indexOf('gio_') === 0) {
+        sheet.getRange(rowIndex, c + 1).setNumberFormat('@');
+      }
+    }
+    range.setValues([rowValues]);
+  }
+
   return {
     getAll: function () {
       var snap = {};
@@ -40,7 +64,9 @@ function createSheetsStore_(spreadsheet) {
 
     append: function (tableName, record) {
       var sheet = getSheet_(tableName);
-      sheet.appendRow(core.toRow(tableName, record));
+      var cols = core.columnsOf(tableName);
+      var nextRow = Math.max(2, sheet.getLastRow() + 1);
+      writeRowPreserveText_(sheet, nextRow, cols, core.toRow(tableName, record));
     },
 
     update: function (tableName, id, patch) {
@@ -54,7 +80,7 @@ function createSheetsStore_(spreadsheet) {
         if (String(values[i][idColIdx]) === String(id)) {
           var current = core.fromRow(tableName, values[i]);
           var merged = Object.assign({}, current, patch);
-          sheet.getRange(i + 2, 1, 1, cols.length).setValues([core.toRow(tableName, merged)]);
+          writeRowPreserveText_(sheet, i + 2, cols, core.toRow(tableName, merged));
           return merged;
         }
       }

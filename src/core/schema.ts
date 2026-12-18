@@ -63,6 +63,7 @@ export const TABLES = {
       ghi_chu: 'string',
       tao_boi: 'string',
       cap_nhat_luc: 'string',
+      khach_moi_emails: 'list',
     },
   },
   SwapRequests: {
@@ -505,11 +506,39 @@ type TsOf<F extends FieldType> = F extends 'number'
         ? unknown
         : string;
 
+type OptionalKeys<T extends TableName> = T extends 'Sessions' ? 'khach_moi_emails' : never;
+
 export type Rec<T extends TableName> = {
-  -readonly [K in keyof (typeof TABLES)[T]['fields']]: (typeof TABLES)[T]['fields'][K] extends FieldType
+  -readonly [K in Exclude<keyof (typeof TABLES)[T]['fields'], OptionalKeys<T>>]: (typeof TABLES)[T]['fields'][K] extends FieldType
+    ? TsOf<(typeof TABLES)[T]['fields'][K]>
+    : never;
+} & {
+  -readonly [K in Extract<keyof (typeof TABLES)[T]['fields'], OptionalKeys<T>>]?: (typeof TABLES)[T]['fields'][K] extends FieldType
     ? TsOf<(typeof TABLES)[T]['fields'][K]>
     : never;
 };
+
+const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Chuẩn hóa danh sách email khách mời bổ sung (dedup, lowercase, loại organizer cecics@pnt.edu.vn). */
+export function normalizeAttendeeEmails(raw: unknown): string[] {
+  const items = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(/[,;\n\s]+/)
+      : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const clean = String(item || '').trim().toLowerCase();
+    if (!clean || clean === 'cecics@pnt.edu.vn' || !BASIC_EMAIL_RE.test(clean) || seen.has(clean)) {
+      continue;
+    }
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
 
 export const TABLE_NAMES = Object.keys(TABLES) as TableName[];
 
@@ -595,14 +624,18 @@ export function parseCell(type: FieldType, v: unknown, fieldName?: string): unkn
 
       // 3. Đối tượng Date từ Apps Script hoặc API
       if (v instanceof Date) {
+        // Apps Script tại múi giờ Asia/Ho_Chi_Minh sử dụng Saigon LMT (UTC+07:06:30) cho mốc năm 1899
+        // của Google Sheets time cell. Cộng bù đúng offset lịch sử và làm tròn phút gần nhất để tránh trôi -7 phút mỗi lần lưu.
+        const isHistoric1899 = v.getUTCFullYear() <= 1900;
+        const offsetMs = isHistoric1899 ? (7 * 3600 + 6 * 60 + 30) * 1000 : 7 * 3600 * 1000;
+        const vn = new Date(v.getTime() + offsetMs);
         if (isDateField) {
-          const vn = new Date(v.getTime() + 7 * 3600 * 1000);
           return vn.toISOString().slice(0, 10);
         }
         if (isTimeField) {
-          const vn = new Date(v.getTime() + 7 * 3600 * 1000);
-          const h = String(vn.getUTCHours()).padStart(2, '0');
-          const m = String(vn.getUTCMinutes()).padStart(2, '0');
+          const rounded = new Date(Math.round(vn.getTime() / 60000) * 60000);
+          const h = String(rounded.getUTCHours()).padStart(2, '0');
+          const m = String(rounded.getUTCMinutes()).padStart(2, '0');
           return `${h}:${m}`;
         }
         return v.toISOString();
@@ -624,8 +657,9 @@ export function parseCell(type: FieldType, v: unknown, fieldName?: string): unkn
             return vn.toISOString().slice(0, 10);
           }
           if (isTimeField) {
-            const h = String(vn.getUTCHours()).padStart(2, '0');
-            const m = String(vn.getUTCMinutes()).padStart(2, '0');
+            const rounded = new Date(Math.round(vn.getTime() / 60000) * 60000);
+            const h = String(rounded.getUTCHours()).padStart(2, '0');
+            const m = String(rounded.getUTCMinutes()).padStart(2, '0');
             return `${h}:${m}`;
           }
         }
