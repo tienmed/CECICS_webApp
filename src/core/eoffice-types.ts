@@ -63,3 +63,55 @@ export interface EofficeListResponse {
   storageMode: 'local' | 'sheets';
   error?: string;
 }
+
+export type EofficeOutboxStatus =
+  | 'draft_pending'
+  | 'pushing'
+  | 'draft_saved_on_eo'
+  | 'failed';
+
+export const EOFFICE_OUTBOX_STATUSES: readonly EofficeOutboxStatus[] = [
+  'draft_pending',
+  'pushing',
+  'draft_saved_on_eo',
+  'failed',
+] as const;
+
+export interface EofficeOutboxItem {
+  outbox_id: string;
+  /** Trích yếu nội dung văn bản đi (bắt buộc trên E-Office) */
+  title: string;
+  /** Tên Sổ văn bản trên E-Office (vd: "Test Demo - CV đi 2026") */
+  book_name: string;
+  /** Loại văn bản trên E-Office (vd: "Văn bản hành chính") */
+  doc_type: string;
+  /** Số / ký hiệu tùy chọn (để trống để E-Office tự sinh theo sổ) */
+  doc_number?: string;
+  /** Ngày ký định dạng dd/MM/yyyy */
+  sign_date?: string;
+  /** Người ký (tùy chọn khi Lưu nháp) */
+  signer_name?: string;
+  /** Nơi nhận bản lưu */
+  recipients_note?: string;
+  /** Ghi chú */
+  notes?: string;
+  /** Đường dẫn file chính (PDF/DOCX) trên máy local để Local Bridge tải lên mục "File vb đi" */
+  attachment_path?: string;
+  /** Danh sách đường dẫn file phụ lục đính kèm (tùy chọn) */
+  extra_attachment_paths?: string[];
+  created_by_name: string;
+  created_by_email: string;
+  status: EofficeOutboxStatus;
+  /** Số / ký hiệu thực tế trên E-Office sau khi bấm Lưu nháp */
+  eo_doc_number?: string;
+  /** ID hoặc mã phản hồi trả về từ E-Office API */
+  eo_response_id?: string;
+  /** URL kiểm tra lại trên E-Office */
+  eo_detail_url?: string;
+  /** Thông báo phản hồi từ E-Office */
+  eo_message?: string;
+  last_error?: string;
+  created_at: string;
+  updated_at: string;
+  pushed_at?: string;
+}

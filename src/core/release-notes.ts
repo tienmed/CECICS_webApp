@@ -14,11 +14,28 @@ export interface ReleaseNote {
   highlights: ReleaseHighlight[];
 }
 
-export const APP_VERSION = '0.11.3';
+export const APP_VERSION = '0.11.4';
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: APP_VERSION,
+    releasedAt: '18/12/2026',
+    title: 'Luồng đồng bộ văn bản đi dạng Nháp (Draft) từ CECICS WebApp lên E-Office PNT',
+    summary:
+      'Bổ sung hàng đợi văn bản đi (/api/eoffice/outbox) và Local Bridge (scripts/eoffice_push_outgoing.py) đẩy phiếu kèm tệp đính kèm lên trang Soạn thảo Văn bản đi E-Office ở chế độ chỉ Lưu Nháp an toàn; đã kiểm thử thành công 1 phiếu thật trên sổ Test Demo - CV đi 2026.',
+    highlights: [
+      {
+        icon: '📤',
+        title: 'Đẩy phiếu văn bản đi dạng Nháp từ App lên E-Office PNT',
+        description:
+          'Tự động điền Sổ văn bản, Loại văn bản, Trích yếu, tải lên File văn bản đi và lưu Nháp (không tự phát hành), đồng thời lưu ngược số ký hiệu và đường dẫn vbId về hàng đợi của App.',
+        href: '/hanh-chinh',
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    version: '0.11.3',
     releasedAt: '18/12/2026',
     title: 'Truy ngược văn bản gốc trực tiếp từ E-Office & loại bỏ mốc email nhiễu tại /hanh-chinh',
     summary:

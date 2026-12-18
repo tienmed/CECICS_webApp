@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.11.4] - 18/12/2026, 17:17:00 (GMT+7)
+
+### Added & Verified
+- **Triển khai & kiểm thử thực tế luồng đẩy văn bản đi dạng Nháp (Draft) từ App lên E-Office (`https://e-office.pnt.edu.vn/app/outgoing-composed-document`)**:
+  - Bổ sung kiểu dữ liệu hàng đợi văn bản đi (`EofficeOutboxItem`, `EofficeOutboxStatus`) tại `src/core/eoffice-types.ts`, lớp lưu trữ nguyên tử `src/lib/eoffice-outbox.ts` (`data/eoffice_outbox.json`) và API `/api/eoffice/outbox` (`GET`/`POST`/`PATCH`, bảo vệ RBAC `canAccessAdminEoffice` hoặc `Bearer EOFFICE_INGEST_SECRET`).
+  - Xây dựng Local Bridge `scripts/eoffice_push_outgoing.py` dùng phiên `%LOCALAPPDATA%\cecics-eoffice-session` điền đủ trường Ant Design (`Sổ văn bản`, `Số/ký hiệu`, `Loại vb`, `Trích yếu`, `Ngày ký`, `Nơi nhận`, `Ghi chú`, tải lên `File vb đi`), **chỉ bấm `Lưu` (Nháp)**, tuyệt đối không bấm `Phát hành`, và trích xuất `vbId` từ URL chuyển hướng `?type=edit&vbId=...`.
+  - **Kiểm thử thực tế trên E-Office PNT PASS 100%**: Đẩy thành công phiếu `EO-OUT-20261218-TEST01` kèm tệp PDF mẫu vào sổ **`Test Demo - CV đi 2026`**, số ký hiệu `462`, mã văn bản `vbId=b9490106-8ead-4882-ab19-d60485afe601`.
+  - Bổ sung quy chuẩn vận hành vào `.agents/rules/eoffice_admin_timeline.md`.
+- **Kiểm thử & Xác minh**: Vitest (`tests/eoffice-outbox.test.ts`, `tests/eoffice-proposals.test.ts`, `tests/release-notes.test.ts` — 16/16 PASS), Pytest (`tests/test_eoffice_push_outgoing.py` — 2/2 PASS), `tsc --noEmit` (0 lỗi), GAS build đồng bộ.
+
 ## [v0.11.3] - 18/12/2026, 17:13:00 (GMT+7)
 
 ### Fixed & Synced
