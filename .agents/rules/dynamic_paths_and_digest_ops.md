@@ -29,6 +29,9 @@
   - Đồng bộ hoạt động thực tế từ Google Sheets cần đủ: `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`.
   - Gửi email từ `cecics@pnt.edu.vn` cần đủ: `SMTP_USER`, `SMTP_PASS`.
   - Luôn ưu tiên chạy `--dry-run` kiểm tra trước khi phát hành thật tới 18 CBNV chính thức CECICS.
+- **Cổng lọc chuyên ngành Mô phỏng Lâm sàng & chọn Tiêu điểm tuần (`[P0-CECICS-DIGEST-CLINICAL-RELEVANCE]`):**
+  - Cấm dùng truy vấn Europe PMC lỏng kiểu `ABSTRACT:"simulation" AND ABSTRACT:"in situ"` vì `SRC:PMC` lập chỉ mục cả bài vật liệu, điện hóa, xúc tác, chế tạo laser (từng lọt bài *In-situ Rapid Laser Fabrication / Water Electrolyzer* vào Tiêu điểm tuần 3/12/2026).
+  - Bắt buộc khóa truy vấn gọn vào nhóm mô phỏng y khoa (`CLINICAL_SIMULATION_EPMC_QUERY` trong `src/lib/simulation-crawler.ts`) kết hợp cổng `evaluateClinicalSimulationRelevance()` ở cả crawler và `scripts/simulation_digest_cron.ts`: loại trừ cứng từ khóa vật liệu/điện hóa/vật lý kỹ thuật, yêu cầu đồng thời 2 trụ cột *(Sư phạm/Thực hành Mô phỏng lâm sàng + Bối cảnh đào tạo/thực hành y tế)*, chấm điểm xếp hạng giảm dần để bài sát định hướng CECICS nhất lên **Tiêu điểm học thuật tuần**, và dừng gửi email nếu `verifiedArticles.length === 0`.
 
 ## 4. Quy Chuẩn Lịch Tự Động Đa Máy (Single Scheduler & Chống Gửi Trùng)
 - **Nguyên tắc 1 máy chính duy nhất (Single Scheduler Source of Truth):**

@@ -34,7 +34,7 @@ if (fs.existsSync(envLocalPath)) {
   });
 }
 
-import { getWeeklySimulationDigestData } from '../src/lib/simulation-crawler';
+import { getWeeklySimulationDigestData, evaluateClinicalSimulationRelevance } from '../src/lib/simulation-crawler';
 import { summarizeWeeklySimulationDigest } from '../src/lib/simulation-summarizer';
 import { buildSimulationDigestEmailHtml } from '../src/lib/simulation-digest-email';
 import { filterUnpublishedArticles, recordPublishedDigest } from '../src/lib/simulation-digest-history';
@@ -61,12 +61,19 @@ async function run() {
   // 2. Thu thập bài báo & thông tin hội nghị thực tế từ Europe PMC / Hội nghị quốc tế
   console.log('2. Đang quét bài báo (PubMed, Europe PMC) & Hội nghị mô phỏng quốc tế...');
   const { articles: rawArticles, conferences } = await getWeeklySimulationDigestData();
-  console.log(`-> Tìm thấy ${rawArticles.length} bài viết học thuật.`);
+  const domainApprovedArticles = rawArticles.filter((art) => {
+    const check = evaluateClinicalSimulationRelevance(art);
+    if (!check.isRelevant) {
+      console.warn(`-> [CỔNG CHUYÊN NGÀNH] Loại bài không đúng định hướng mô phỏng lâm sàng (${check.rejectedBy}): ${art.originalTitle}`);
+    }
+    return check.isRelevant;
+  });
+  console.log(`-> Tìm thấy ${domainApprovedArticles.length}/${rawArticles.length} bài viết đạt chuẩn chuyên ngành Mô phỏng Lâm sàng.`);
 
   // 2b. Lọc chống trùng lặp tin cũ
-  const freshArticles = filterUnpublishedArticles(rawArticles);
+  const freshArticles = filterUnpublishedArticles(domainApprovedArticles);
   console.log(`-> Sau khi đối soát sổ cái lịch sử: ${freshArticles.length} bài báo MỚI 100%.`);
-  const finalArticles = freshArticles.length > 0 ? freshArticles : rawArticles.slice(0, 4);
+  const finalArticles = freshArticles.length > 0 ? freshArticles : domainApprovedArticles.slice(0, 4);
 
   // 3. Tóm tắt AI Tầng 1
   console.log('3. Đang tóm tắt học thuật & xây dựng khuyến nghị cho CECICS (AI Tầng 1)...');
@@ -145,6 +152,11 @@ async function run() {
   }
 
   // 7. Gửi email từ cecics@pnt.edu.vn
+  if (verifiedArticles.length === 0) {
+    console.warn('-> Không có bài báo mô phỏng lâm sàng nào vượt qua cổng kiểm định chuyên ngành & link sống, dừng gửi email.');
+    return;
+  }
+
   if (recipients.length === 0) {
     console.warn('-> Không có người nhận, dừng gửi email.');
     return;
@@ -160,7 +172,7 @@ async function run() {
     console.log('-> Đã gửi thành công chuyên trang tuần!');
 
     // 8. Cập nhật sổ cái lịch sử
-    recordPublishedDigest(finalArticles, conferences);
+    recordPublishedDigest(verifiedArticles, verifiedConferences);
     console.log('-> Đã cập nhật sổ cái lịch sử (Deduplication Ledger).');
   } catch (err: any) {
     console.error('-> Lỗi khi gửi email:', err.message);

@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.11.14] - 19/12/2026, 08:16:00 (GMT+7)
+
+### Fixed & Improved
+- **Siết chặt cổng lọc chuyên ngành Mô phỏng Lâm sàng cho Bản tin Điểm tin Quốc tế (`CECICS Simulation Digest`)** (`src/lib/simulation-crawler.ts`, `scripts/simulation_digest_cron.ts`, `tests/simulation-digest.test.ts`, `.agents/rules/dynamic_paths_and_digest_ops.md`):
+  - Khắc phục triệt để tình trạng truy vấn Europe PMC lỏng (`ABSTRACT:"simulation" AND ABSTRACT:"in situ"`) làm lọt bài vật liệu/điện hóa (*In-situ Rapid Laser Fabrication ... Water Electrolyzer*) vào `⭐ TIÊU ĐIỂM HỌC THUẬT TUẦN`.
+  - Khóa truy vấn `CLINICAL_SIMULATION_EPMC_QUERY` vào nhóm mô phỏng y khoa & tạp chí lõi (*Simulation in Healthcare*, *Advances in Simulation*, *Clinical Simulation in Nursing*), kết hợp hàm `evaluateClinicalSimulationRelevance()` (loại trừ cứng vật liệu/điện hóa/vật lý tính toán, yêu cầu đồng thời 2 trụ cột sư phạm mô phỏng + bối cảnh lâm sàng/giáo dục y khoa, xếp hạng Tiêu điểm theo điểm phù hợp giảm dần).
+  - Thêm cổng chặn chuyên ngành & dừng gửi email nếu `verifiedArticles.length === 0` tại `scripts/simulation_digest_cron.ts`; lưu quy tắc `[P0-CECICS-DIGEST-CLINICAL-RELEVANCE]` vào `.agents/rules/dynamic_paths_and_digest_ops.md`.
+- **Kiểm thử & Xác minh**: `tsc --noEmit` (0 lỗi), Vitest (`simulation-digest.test.ts` 5/5 PASS, `simulation-digest-history.test.ts` 3/3 PASS), truy vấn live Europe PMC trả về 6/6 bài đúng định hướng mô phỏng lâm sàng trong `2.2s`.
+
 ## [v0.11.13] - 18/12/2026, 18:42:00 (GMT+7)
 
 ### Added & Improved

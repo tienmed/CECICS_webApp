@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { getVerifiedSimulationArticles, getSimulationConferencesTracker, getWeeklySimulationDigestData } from '../src/lib/simulation-crawler';
+import {
+  getVerifiedSimulationArticles,
+  getSimulationConferencesTracker,
+  evaluateClinicalSimulationRelevance,
+} from '../src/lib/simulation-crawler';
 import { summarizeWeeklySimulationDigest } from '../src/lib/simulation-summarizer';
 import { buildSimulationDigestEmailHtml } from '../src/lib/simulation-digest-email';
 
 describe('CECICS Simulation Weekly Digest Module - Link & Data Verification', () => {
-  it('phải có bộ bài báo mô phỏng lâm sàng thực tế 100% với DOI hoặc PMID hợp lệ', () => {
+  it('phải có bộ bài báo mô phỏng lâm sàng thực tế 100% với DOI hoặc PMID hợp lệ và đạt chuẩn chuyên ngành', () => {
     const articles = getVerifiedSimulationArticles();
     expect(articles.length).toBeGreaterThanOrEqual(4);
 
@@ -15,7 +19,60 @@ describe('CECICS Simulation Weekly Digest Module - Link & Data Verification', ()
       // Toàn bộ bài phải có URL DOI hoặc PubMed thật 100%
       const isRealUrl = art.url.startsWith('https://doi.org/') || art.url.startsWith('https://pubmed.ncbi.nlm.nih.gov/');
       expect(isRealUrl).toBe(true);
+      // Toàn bộ bài trong bộ chuẩn phải vượt qua cổng kiểm định chuyên ngành Mô phỏng Lâm sàng
+      const rel = evaluateClinicalSimulationRelevance(art);
+      expect(rel.isRelevant).toBe(true);
     }
+  });
+
+  it('phải loại trừ cứng các bài báo vật liệu, điện hóa, vật lý ngoài định hướng mô phỏng lâm sàng CECICS', () => {
+    const offTopicSamples = [
+      {
+        title: 'In-situ Rapid Laser Fabrication of Single-atom Catalyst-integrated Gas Diffusion Electrodes (CI-GDEs) for Anion Exchange Membrane Water Electrolyzer',
+        originalTitle: 'In-situ Rapid Laser Fabrication of Single-atom Catalyst-integrated Gas Diffusion Electrodes (CI-GDEs) for Anion Exchange Membrane Water Electrolyzer',
+        journal: 'Advanced Energy Materials (2027)',
+        abstract: 'In situ laser fabrication combined with multiphysics simulation improves catalytic assessment of anion exchange membrane water electrolyzers.',
+      },
+      {
+        title: 'Molecular dynamics simulation of lithium-ion battery electrolyte interfaces',
+        originalTitle: 'Molecular dynamics simulation of lithium-ion battery electrolyte interfaces',
+        journal: 'Journal of Materials Chemistry (2026)',
+        abstract: 'In situ assessment of solid-electrolyte interphase using density functional theory and molecular dynamics simulation.',
+      },
+      {
+        title: 'Computational fluid dynamics simulation of wind turbine blade aerodynamics',
+        originalTitle: 'Computational fluid dynamics simulation of wind turbine blade aerodynamics',
+        journal: 'Applied Energy (2026)',
+        abstract: 'A numerical simulation and aerodynamic assessment of rotor wake stability.',
+      },
+    ];
+
+    for (const sample of offTopicSamples) {
+      const rel = evaluateClinicalSimulationRelevance(sample);
+      expect(rel.isRelevant).toBe(false);
+      expect(rel.score).toBe(0);
+      expect(rel.rejectedBy).toBeTruthy();
+    }
+  });
+
+  it('phải chấp nhận và chấm điểm cao bài báo mô phỏng hoạt động lâm sàng (In-situ, Debriefing, OSCE, Standardized Patient)', () => {
+    const clinicalSim = evaluateClinicalSimulationRelevance({
+      title: 'Interprofessional In-Situ Simulation and Structured Debriefing for Cardiac Arrest Management in the Emergency Department',
+      originalTitle: 'Interprofessional In-Situ Simulation and Structured Debriefing for Cardiac Arrest Management in the Emergency Department',
+      journal: 'Simulation in Healthcare (2026)',
+      abstract: 'Medical students, residents, and nurses participated in high-fidelity in-situ simulation sessions followed by structured debriefing to improve patient safety and clinical competence.',
+    });
+    expect(clinicalSim.isRelevant).toBe(true);
+    expect(clinicalSim.score).toBeGreaterThanOrEqual(15);
+
+    const oscePaper = evaluateClinicalSimulationRelevance({
+      title: 'Standardized Patient Feedback During Objective Structured Clinical Examination (OSCE) for Medical Students',
+      originalTitle: 'Standardized Patient Feedback During Objective Structured Clinical Examination (OSCE) for Medical Students',
+      journal: 'BMC Medical Education (2026)',
+      abstract: 'This medical education study evaluates clinical skills assessment using standardized patients in OSCE stations.',
+    });
+    expect(oscePaper.isRelevant).toBe(true);
+    expect(oscePaper.score).toBeGreaterThanOrEqual(10);
   });
 
   it('toàn bộ các cổng hội nghị quốc tế phải là link thực và có thông tin định hướng nghiên cứu', () => {

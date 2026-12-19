@@ -39,21 +39,146 @@ export interface SimulationConference {
   }>;
 }
 
+export interface RelevanceEvaluation {
+  isRelevant: boolean;
+  score: number;
+  reasons: string[];
+  rejectedBy?: string;
+}
+
+const CLINICAL_SIMULATION_EPMC_QUERY =
+  '((TITLE:"simulation" AND (ABSTRACT:"medical education" OR ABSTRACT:"clinical training" OR ABSTRACT:"debriefing" OR ABSTRACT:"OSCE" OR ABSTRACT:"standardized patient" OR ABSTRACT:"manikin")) OR JOURNAL:"Simulation in Healthcare" OR JOURNAL:"Advances in Simulation" OR JOURNAL:"Clinical Simulation in Nursing") AND (SRC:MED OR SRC:PMC)';
+
+// Từ khóa loại trừ cứng: các ngành vật liệu, điện hóa, vật lý, kỹ thuật ngoài y khoa lâm sàng
+const OFF_TOPIC_EXCLUSION_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
+  { label: 'electrolyzer/electrochemistry', pattern: /\b(electrolyzer|electrolyser|gas diffusion electrode|ci-gdes?|anion exchange membrane|proton exchange membrane|fuel cell|supercapacitor|lithium[- ]ion|sodium[- ]ion|photovoltaic|solar cell|perovskite|electrocataly\w*|photocataly\w*)\b/i },
+  { label: 'materials/laser fabrication', pattern: /\b(laser fabrication|single[- ]atom catalyst|nanoparticle|nanomaterial|nanocomposite|graphene|semiconductor|transistor|thermoelectric|metallurg\w*|corrosion|alloy|polymer synthesis|crystal lattice)\b/i },
+  { label: 'physics/computational engineering', pattern: /\b(density functional theory|molecular dynamics|quantum mechanics|computational fluid dynamics|aerodynamic|antenna|seismic|geological|astrophysic\w*|cosmolog\w*|climate model|agronom\w*|crop yield)\b/i },
+];
+
+const CORE_SIMULATION_JOURNALS = [
+  'simulation in healthcare',
+  'advances in simulation',
+  'clinical simulation in nursing',
+  'bmj simulation',
+  'international journal of healthcare simulation',
+];
+
+const ALLIED_MED_ED_JOURNALS = [
+  'medical education',
+  'academic medicine',
+  'medical teacher',
+  'bmc medical education',
+  'journal of surgical education',
+  'journal of graduate medical education',
+  'perspectives on medical education',
+  'nurse education today',
+  'resuscitation',
+  'emergency medicine',
+  'military medicine',
+];
+
+const CORE_SIMULATION_PEDAGOGY_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
+  { label: 'clinical/medical/healthcare simulation', pattern: /\b(clinical|medical|healthcare|health care|nursing|surgical|pediatric|obstetric|emergency)\s+simulation\b/i },
+  { label: 'simulation-based education/training/assessment', pattern: /\bsimulation[- ]based\s+(education|training|learning|assessment|curriculum|medical|clinical|interprofessional|team|mastery)\b/i },
+  { label: 'in-situ/high-fidelity/interprofessional simulation', pattern: /\b(in[- ]situ|high[- ]fidelity|interprofessional|team[- ]based)\s+simulation\b/i },
+  { label: 'debriefing', pattern: /\bdebrief(ing|s)?\b/i },
+  { label: 'OSCE', pattern: /\b(osce|objective structured clinical examination)\b/i },
+  { label: 'standardized/simulated patient', pattern: /\b(standardized|standardised|simulated)\s+patient(s)?\b/i },
+  { label: 'manikin/task trainer/virtual patient', pattern: /\b(manikin|mannequin|task trainer|virtual patient|skills?\s+lab|simulation\s+cent(er|re)|crisis resource management|train[- ]the[- ]trainer)\b/i },
+];
+
+const CLINICAL_EDUCATION_CONTEXT_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
+  { label: 'learners/clinicians', pattern: /\b(medical student|nursing student|health professions? student|resident|residents|trainee|clinician|physician|nurse|healthcare professional|healthcare|interprofessional|facilitator|faculty)\b/i },
+  { label: 'clinical/medical education', pattern: /\b(medical education|medical training|clinical training|clinical competence|clinical skills?|procedural skills?|patient safety|curriculum|bedside|clinical decision[- ]making|handover|sbar|psychological safety)\b/i },
+  { label: 'clinical scenarios', pattern: /\b(emergency department|cardiac arrest|resuscitation|acls|bls|pals|code blue|triage|intensive care|icu|surgical training|anesthesia|anaesthesia|airway management|trauma)\b/i },
+  { label: 'vietnamese clinical simulation context', pattern: /(mô phỏng lâm sàng|mô phỏng y khoa|giáo dục y khoa|đào tạo y khoa|sinh viên y|an toàn người bệnh|giảng viên lâm sàng)/i },
+];
+
+/**
+ * Cổng kiểm định mức độ liên quan chuyên ngành Mô phỏng Lâm sàng & Giáo dục Y khoa (CECICS)
+ * - Loại trừ cứng mọi bài báo vật liệu, điện hóa, vật lý, kỹ thuật không thuộc y khoa lâm sàng
+ * - Bắt buộc hội tụ đủ 2 trụ cột: (1) Sư phạm/Thực hành Mô phỏng lâm sàng & (2) Bối cảnh đào tạo/thực hành y tế
+ */
+export function evaluateClinicalSimulationRelevance(
+  article: Pick<SimulationArticle, 'title' | 'originalTitle' | 'abstract' | 'journal'>
+): RelevanceEvaluation {
+  const titleText = `${article.originalTitle || ''} ${article.title || ''}`.trim();
+  const abstractText = article.abstract || '';
+  const journalText = (article.journal || '').toLowerCase();
+  const fullText = `${titleText} ${abstractText}`;
+
+  for (const rule of OFF_TOPIC_EXCLUSION_PATTERNS) {
+    if (rule.pattern.test(fullText)) {
+      return {
+        isRelevant: false,
+        score: 0,
+        reasons: [],
+        rejectedBy: rule.label,
+      };
+    }
+  }
+
+  let score = 0;
+  const reasons: string[] = [];
+  let hasSimulationPedagogy = false;
+  let hasClinicalContext = false;
+
+  if (CORE_SIMULATION_JOURNALS.some((j) => journalText.includes(j))) {
+    score += 6;
+    hasSimulationPedagogy = true;
+    hasClinicalContext = true;
+    reasons.push('core-simulation-journal');
+  } else if (ALLIED_MED_ED_JOURNALS.some((j) => journalText.includes(j))) {
+    score += 3;
+    hasClinicalContext = true;
+    reasons.push('allied-med-ed-journal');
+  }
+
+  for (const rule of CORE_SIMULATION_PEDAGOGY_PATTERNS) {
+    if (rule.pattern.test(fullText)) {
+      hasSimulationPedagogy = true;
+      score += 4;
+      reasons.push(rule.label);
+      if (rule.pattern.test(titleText)) {
+        score += 3; // Ưu tiên bài có từ khóa cốt lõi ngay trên tiêu đề làm Tiêu điểm
+      }
+    }
+  }
+
+  for (const rule of CLINICAL_EDUCATION_CONTEXT_PATTERNS) {
+    if (rule.pattern.test(fullText)) {
+      hasClinicalContext = true;
+      score += 2;
+      reasons.push(rule.label);
+    }
+  }
+
+  const isRelevant = hasSimulationPedagogy && hasClinicalContext && score >= 6;
+  return {
+    isRelevant,
+    score: isRelevant ? score : 0,
+    reasons,
+    ...(isRelevant ? {} : { rejectedBy: 'insufficient-clinical-simulation-relevance' }),
+  };
+}
+
 /**
  * Thu thập bài báo mô phỏng lâm sàng THỰC TẾ 100% qua Europe PMC REST API
- * Có DOI thật, PMID thật, bài báo thật trên các tạp chí y khoa quốc tế
+ * Có DOI thật, PMID thật, lọc chặt theo chuyên ngành Mô phỏng Lâm sàng & Giáo dục Y khoa CECICS
  */
 export async function fetchLiveSimulationArticles(limit: number = 6): Promise<SimulationArticle[]> {
   try {
-    const query = encodeURIComponent('(TITLE:"simulation" OR ABSTRACT:"simulation") AND (ABSTRACT:"in situ" OR ABSTRACT:"assessment" OR ABSTRACT:"debriefing" OR ABSTRACT:"OSCE") AND (SRC:MED OR SRC:PMC)');
-    const url = `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${query}&format=json&pageSize=${limit}&resultType=core&sort=P_PDATE_D%20desc`;
+    const fetchPoolSize = Math.max(limit * 3, 18);
+    const query = encodeURIComponent(CLINICAL_SIMULATION_EPMC_QUERY);
+    const url = `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${query}&format=json&pageSize=${fetchPoolSize}&resultType=core&sort=P_PDATE_D%20desc`;
 
     const res = await fetch(url, {
       headers: {
         'User-Agent': 'CECICS-Simulation-Digest/1.0 (mailto:cecics@pnt.edu.vn)',
         'Accept': 'application/json',
       },
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!res.ok) {
@@ -64,11 +189,12 @@ export async function fetchLiveSimulationArticles(limit: number = 6): Promise<Si
     const data = await res.json();
     const results = data?.resultList?.result || [];
 
-    const articles: SimulationArticle[] = [];
+    const rankedArticles: Array<{ article: SimulationArticle; score: number }> = [];
     for (const item of results) {
       const pmid = item.pmid;
       const doi = item.doi;
       const rawTitle = (item.title || '').replace(/\.$/, '').trim();
+      if (!rawTitle) continue;
       const journal = item.journalTitle || item.journalInfo?.journal?.title || 'Tạp chí Y học Quốc tế';
       const pubYear = item.pubYear || '2026';
       const authorList: string[] = item.authorString
@@ -87,6 +213,18 @@ export async function fetchLiveSimulationArticles(limit: number = 6): Promise<Si
 
       const abstractText = (item.abstractText || '').replace(/<[^>]+>/g, '').trim();
 
+      // Cổng lọc chuyên ngành Mô phỏng Lâm sàng (chặn bài ngoài ngành như vật liệu/điện hóa/kỹ thuật)
+      const relevance = evaluateClinicalSimulationRelevance({
+        title: rawTitle,
+        originalTitle: rawTitle,
+        abstract: abstractText,
+        journal,
+      });
+      if (!relevance.isRelevant) {
+        console.warn(`[EuropePMC] Loại bài ngoài định hướng mô phỏng lâm sàng (${relevance.rejectedBy}): "${rawTitle.slice(0, 90)}"`);
+        continue;
+      }
+
       // Phân loại danh mục chuyên môn
       const combinedText = (rawTitle + ' ' + abstractText).toLowerCase();
       const categories: string[] = [];
@@ -96,23 +234,28 @@ export async function fetchLiveSimulationArticles(limit: number = 6): Promise<Si
       if (combinedText.includes('llm') || combinedText.includes('artificial intelligence') || combinedText.includes('language model') || combinedText.includes('virtual')) categories.push('AI & Công nghệ Mô phỏng');
       if (categories.length === 0) categories.push('Mô phỏng Lâm sàng');
 
-      articles.push({
-        id: `epmc-${item.id || pmid || doi}`,
-        title: rawTitle,
-        originalTitle: rawTitle,
-        source: 'PubMed / Europe PMC',
-        authors: authorList,
-        journal: `${journal} (${pubYear})`,
-        pubDate: `Năm ${pubYear}`,
-        doi,
-        pmid,
-        url: articleUrl,
-        abstract: abstractText ? abstractText.slice(0, 450) + '...' : 'Nghiên cứu mô phỏng y khoa mới xuất bản.',
-        categories,
+      rankedArticles.push({
+        score: relevance.score,
+        article: {
+          id: `epmc-${item.id || pmid || doi}`,
+          title: rawTitle,
+          originalTitle: rawTitle,
+          source: 'PubMed / Europe PMC',
+          authors: authorList,
+          journal: `${journal} (${pubYear})`,
+          pubDate: `Năm ${pubYear}`,
+          doi,
+          pmid,
+          url: articleUrl,
+          abstract: abstractText ? abstractText.slice(0, 450) + '...' : 'Nghiên cứu mô phỏng y khoa mới xuất bản.',
+          categories,
+        },
       });
     }
 
-    return articles;
+    // Sắp xếp theo độ phù hợp chuyên ngành giảm dần để bài sát nhất lên Tiêu điểm học thuật tuần
+    rankedArticles.sort((a, b) => b.score - a.score);
+    return rankedArticles.slice(0, limit).map((entry) => entry.article);
   } catch (err) {
     console.error('[EuropePMC] Ngoại lệ khi thu thập bài báo thực:', err);
     return [];
